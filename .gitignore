@@ -1,0 +1,21 @@
+node_modules
+dist
+target
+*.log
+*.local
+.env*
+!.env.example
+
+# Datos de la cuenta: nunca al repositorio
+sesion/
+cache/
+logs/
+token.json
+listado.json
+
+# Enlace privado a la guía
+artefacto.txt
+
+.vscode
+.idea
+.DS_Store
