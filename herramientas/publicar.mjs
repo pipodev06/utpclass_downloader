@@ -1,11 +1,30 @@
-// Prepara los archivos de un release: el instalador, con un nombre sin espacios, y latest.json.
-// Se corre después de `pnpm tauri build`. No publica nada: deja todo en src-tauri/target/publicar.
+// Compila y firma el instalador, y prepara los archivos de un release: el instalador, con un
+// nombre sin espacios, y latest.json. No publica nada: deja todo en src-tauri/target/publicar.
+import { spawnSync } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 const REPO = "https://github.com/pipodev06/utpclass_downloader";
 const raiz = join(import.meta.dirname, "..", "src-tauri");
 const { productName, version } = JSON.parse(await readFile(join(raiz, "tauri.conf.json"), "utf8"));
+
+const compilacion = spawnSync("pnpm tauri build", {
+  cwd: join(raiz, ".."),
+  shell: true,
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    TAURI_SIGNING_PRIVATE_KEY: join(homedir(), ".tauri", "utpclass_downloader.key"),
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+    // Sin esto, el ejecutable lleva las rutas del equipo, con el nombre de usuario.
+    CARGO_ENCODED_RUSTFLAGS: [
+      `--remap-path-prefix=${homedir()}=~`,
+      `--remap-path-prefix=${raiz}=app`,
+    ].join("\x1f"),
+  },
+});
+if (compilacion.status !== 0) process.exit(1);
 
 const instalador = join(
   raiz,
