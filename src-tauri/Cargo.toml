@@ -28,10 +28,17 @@ thiserror = "2.0.24"
 chrono = { version = "0.4.46", default-features = false, features = ["std", "clock", "serde"] }
 html-escape = "0.3.1"
 tokio = { version = "1.55.0", features = ["macros", "process", "rt", "sync", "time", "fs"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "gzip", "http2"] }
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "native-tls",
+  "gzip",
+  "http2",
+] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 base64 = "0.23.1"
+keyring = "4.2.0"
+win32job = "2.1.0"
+tauri-plugin-dialog = "2"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

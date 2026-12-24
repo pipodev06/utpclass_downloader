@@ -19,3 +19,6 @@ App de escritorio (Tauri 2, Rust + React con TypeScript) que baja materiales y g
 - El repositorio será público: nada de datos de cursos, sesión ni credenciales, tampoco en las pruebas.
 - Usuario y contraseña se escriben en la app, que los pone en el login de la UTP y en el de Microsoft (Zoom) solo si el origen es exacto. Se envían una vez por intento: repetir una contraseña mala bloquea la cuenta.
 - Edge se abre con un perfil propio (`sesion/navegador`). Tras `Browser.close` su proceso sigue vivo más de un minuto: se espera a que suelte el candado del perfil y se termina.
+- La contraseña vive en memoria; con «Recordar en este equipo» va al Administrador de credenciales de Windows (`recuerdo.rs`). Nunca se devuelve a la interfaz ni se escribe en `ajustes.json`.
+- Interfaz: tokens del skill `diseno-apps`, estilo neutro, en `src/estilos/`.
+- Datos de la app en `%LOCALAPPDATA%\com.pipodev06.utpclassdownloader`; los de la v2.0.1 solo se leen.

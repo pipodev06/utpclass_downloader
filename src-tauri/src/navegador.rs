@@ -14,6 +14,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
+use win32job::{ExtendedLimitInfo, Job};
 
 const ESPERA_ARRANQUE: Duration = Duration::from_secs(20);
 const ESPERA_RELANZADO: Duration = Duration::from_secs(8);
@@ -165,7 +166,21 @@ fn ruta_edge() -> Option<PathBuf> {
         .find(|ruta| ruta.is_file())
 }
 
-/// Un Edge abierto por la app. Si se descarta sin `cerrar`, se le pide que termine igual.
+/// Ata Edge a la app: Windows lo termina cuando se suelta el grupo, aunque la app se caiga.
+fn atar(proceso: &Child) -> Result<Job, ErrorNavegador> {
+    let fallo = |e: String| ErrorNavegador::Arranque(e);
+    let mut limites = ExtendedLimitInfo::new();
+    limites.limit_kill_on_job_close();
+    let grupo = Job::create_with_limit_info(&limites).map_err(|e| fallo(e.to_string()))?;
+    if let Some(manija) = proceso.raw_handle() {
+        grupo
+            .assign_process(manija as isize)
+            .map_err(|e| fallo(e.to_string()))?;
+    }
+    Ok(grupo)
+}
+
+/// Un Edge abierto por la app. Si se descarta sin `cerrar`, termina igual.
 pub struct Navegador {
     proceso: Child,
     conexion: Arc<Conexion>,
@@ -173,16 +188,7 @@ pub struct Navegador {
     visible: bool,
     /// Edge lo mantiene mientras usa el perfil.
     candado: PathBuf,
-}
-
-impl Drop for Navegador {
-    fn drop(&mut self) {
-        // `kill_on_drop` no alcanza si Edge se relanzó en otro proceso.
-        let _ = self
-            .conexion
-            .salida
-            .send(json!({"id": 0, "method": "Browser.close"}).to_string());
-    }
+    _grupo: Job,
 }
 
 impl Navegador {
@@ -226,6 +232,8 @@ impl Navegador {
             .spawn()
             .map_err(fallo)?;
 
+        let grupo = atar(&proceso)?;
+
         let direccion = esperar_direccion(&mut proceso, &archivo_puerto).await?;
         let conexion = conectar(&direccion).await?;
         let version = conexion
@@ -242,6 +250,7 @@ impl Navegador {
             agente,
             visible,
             candado: perfil.join("lockfile"),
+            _grupo: grupo,
         })
     }
 

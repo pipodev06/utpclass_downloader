@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -62,6 +62,14 @@ impl Credenciales {
             usuario: usuario.to_owned(),
             contrasena: contrasena.to_owned(),
         })
+    }
+
+    pub fn usuario(&self) -> &str {
+        &self.usuario
+    }
+
+    pub(crate) fn contrasena(&self) -> &str {
+        &self.contrasena
     }
 
     /// Microsoft pide el correo completo; el portal, solo el usuario.
@@ -204,6 +212,11 @@ impl Almacen {
         self.carpeta.join("token.json")
     }
 
+    /// Archivo vacío: su fecha dice cuándo se entró a Zoom.
+    fn ruta_zoom(&self) -> PathBuf {
+        self.carpeta.join("zoom")
+    }
+
     fn perfil(&self) -> PathBuf {
         self.carpeta.join("navegador")
     }
@@ -244,6 +257,16 @@ impl Almacen {
         if let Some(sesion) = self.guardada() {
             return Ok(sesion);
         }
+        self.renovar(portal, credenciales, avisar_ventana).await
+    }
+
+    /// Inicia sesión aunque la guardada todavía sirva; solo la reemplaza si lo logra.
+    pub async fn renovar(
+        &self,
+        portal: &Portal,
+        credenciales: Option<&Credenciales>,
+        avisar_ventana: impl FnOnce(),
+    ) -> Result<Sesion, ErrorSesion> {
         let sesion = match self.entrar(portal, credenciales, false).await {
             Err(ErrorSesion::Tiempo) if credenciales.is_some() => {
                 avisar_ventana();
@@ -280,7 +303,7 @@ impl Almacen {
                 asegurar_zoom(pestana, zoom, prueba, credenciales, false).await
             })
             .await;
-        match oculto {
+        let resultado = match oculto {
             Err(ErrorSesion::Tiempo) if credenciales.is_some() => {
                 avisar_ventana();
                 self.con_pestana(true, async |pestana| {
@@ -289,7 +312,16 @@ impl Almacen {
                 .await
             }
             otro => otro,
+        };
+        if resultado.is_ok() {
+            std::fs::write(self.ruta_zoom(), [])?;
         }
+        resultado
+    }
+
+    /// Última vez que se entró a Zoom. Esa sesión puede haber vencido desde entonces.
+    pub fn zoom_iniciado(&self) -> Option<SystemTime> {
+        std::fs::metadata(self.ruta_zoom()).ok()?.modified().ok()
     }
 
     async fn con_pestana<T>(

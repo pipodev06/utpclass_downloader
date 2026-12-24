@@ -1,0 +1,110 @@
+/* Diseño de apps: tokens base, con los valores del estilo neutro.
+   Los estilos de estilos.css cambian solo estos valores.
+   Colores con light-dark(): claro y oscuro en una línea (navegadores y webviews desde 2024).
+   Grises tomados de Radix Colors (MIT). */
+:root {
+  color-scheme: light dark;
+
+  /* Superficies */
+  --bg: light-dark(#ffffff, #111111);
+  --surface: light-dark(#ffffff, #191919);
+  --surface-2: light-dark(#f0f0f0, #222222);
+  --hover: light-dark(#e8e8e8, #2a2a2a);
+  --border: light-dark(#d9d9d9, #3a3a3a);
+  --border-control: light-dark(#8d8d8d, #6e6e6e);
+
+  /* Texto */
+  --text: light-dark(#202020, #eeeeee);
+  --text-muted: light-dark(#646464, #b4b4b4);
+
+  /* Barra lateral */
+  --sidebar: light-dark(#f9f9f9, #191919);
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: var(--hover);
+  --sidebar-border: var(--border);
+  --panel-blur: 0px;
+
+  /* Acento: acciones principales, selección y foco */
+  --primary: light-dark(#171717, #ededed);
+  --primary-hover: light-dark(#383838, #d4d4d4);
+  --primary-contrast: light-dark(#fafafa, #171717);
+  --primary-soft: light-dark(#f0f0f0, #2a2a2a);
+  --primary-text: var(--primary); /* texto en acento: enlaces, ítem seleccionado */
+  --ring: var(--primary);
+
+  /* Paleta categórica: módulos, secciones, etiquetas y gráficos.
+     Siempre con texto o ícono. --cat-contrast es el ícono sobre el color;
+     el texto sobre -soft va en --text. */
+  --cat-1: light-dark(#2563eb, #3b82f6); /* azul */
+  --cat-2: light-dark(#7c3aed, #8b5cf6); /* violeta */
+  --cat-3: #ea580c; /* naranja */
+  --cat-4: #16a34a; /* verde */
+  --cat-5: light-dark(#dc2626, #ef4444); /* rojo */
+  --cat-6: light-dark(#b45309, #d97706); /* ámbar */
+  --cat-7: #0891b2; /* cian */
+  --cat-8: light-dark(#db2777, #ec4899); /* rosa */
+  --cat-1-soft: light-dark(#dbeafe, #172554);
+  --cat-2-soft: light-dark(#ede9fe, #2e1065);
+  --cat-3-soft: light-dark(#ffedd5, #431407);
+  --cat-4-soft: light-dark(#dcfce7, #052e16);
+  --cat-5-soft: light-dark(#fee2e2, #450a0a);
+  --cat-6-soft: light-dark(#fef3c7, #451a03);
+  --cat-7-soft: light-dark(#cffafe, #083344);
+  --cat-8-soft: light-dark(#fce7f3, #500724);
+  --cat-contrast: #ffffff;
+
+  /* Semánticos: solo estado */
+  --success: light-dark(#17804d, #4cc38a);
+  --warning: light-dark(#a15c00, #f0a84a);
+  --danger: light-dark(#c22f3d, #f2707c);
+  --info: light-dark(#1668b8, #62b0f5);
+
+  /* Tipografía */
+  --font-ui: "Geist Variable", "Geist", "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", "JetBrains Mono", Consolas, monospace;
+
+  /* Densidad normal */
+  --text-base: 14px;
+  --text-sm: 13px;
+  --text-title: 20px;
+  --control-h: 32px;
+  --row-h: 40px;
+
+  /* Escala derivada de la densidad */
+  --text-xs: calc(var(--text-sm) - 1px);
+  --text-lg: calc(var(--text-base) + 2px);
+  --text-kpi: calc(var(--text-title) + 8px);
+  --leading: 1.5;
+  --leading-tight: 1.25;
+
+  /* Espaciado (escala de 4 px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Forma: bordes para separar, sombras solo en capas flotantes */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 2px 8px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.5));
+  --shadow-lg: 0 12px 32px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.6));
+
+  /* Movimiento */
+  --duracion: 150ms;
+  --duracion-larga: 200ms;
+  --curva: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
