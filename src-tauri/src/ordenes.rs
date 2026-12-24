@@ -8,11 +8,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Theme};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
-use url::Url;
 
 use crate::ajustes::{Ajustes, Tema};
-use crate::nucleo::listado::Listado;
-use crate::nucleo::nombres::{HOSTS_ZOOM, url_permitida};
 use crate::recuerdo;
 use crate::sesion::{Almacen, Credenciales, ErrorSesion, Portal, Zoom};
 
@@ -20,8 +17,6 @@ type Resultado<T> = Result<T, String>;
 
 pub struct Aplicacion {
     datos: PathBuf,
-    /// Datos de la v2.0.1, solo de lectura.
-    anterior: PathBuf,
     almacen: Almacen,
     ajustes: Mutex<Ajustes>,
     credenciales: Mutex<Option<Credenciales>>,
@@ -34,14 +29,14 @@ fn abrir<T>(cerrojo: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Aplicacion {
-    pub fn nueva(datos: PathBuf, anterior: PathBuf) -> Self {
+    /// `anterior`: datos de la v2.0.1, solo de lectura.
+    pub fn nueva(datos: PathBuf, anterior: &Path) -> Self {
         Self {
             almacen: Almacen::nuevo(&datos),
-            ajustes: Mutex::new(Ajustes::cargar(&datos, &anterior)),
+            ajustes: Mutex::new(Ajustes::cargar(&datos, anterior)),
             credenciales: Mutex::new(recuerdo::leer()),
             turno: tokio::sync::Mutex::new(()),
             datos,
-            anterior,
         }
     }
 
@@ -113,20 +108,6 @@ impl Aplicacion {
                 .and_then(|d| i64::try_from(d.as_millis()).ok()),
         }
     }
-
-    /// Una página que exige la sesión de Zoom: una grabación conocida o, si no hay, el perfil.
-    fn prueba_de_zoom(&self) -> Url {
-        [&self.datos, &self.anterior]
-            .iter()
-            .filter_map(|datos| Listado::cargar(&datos.join("cache").join("listado.json")))
-            .flat_map(|listado| listado.cursos)
-            .flat_map(|curso| curso.videos)
-            .find(|v| url_permitida(&v.url, HOSTS_ZOOM))
-            .and_then(|v| Url::parse(&v.url).ok())
-            .unwrap_or_else(|| {
-                Url::parse("https://utpvirtual.zoom.us/profile").expect("dirección fija y válida")
-            })
-    }
 }
 
 /// Fechas en milisegundos, como las usa JavaScript.
@@ -197,10 +178,10 @@ pub async fn iniciar_zoom(
     let credenciales = async {
         let credenciales = aplicacion.elegir(&usuario, &contrasena)?;
         aplicacion.preparar(&credenciales)?;
-        let prueba = aplicacion.prueba_de_zoom();
+        let zoom = Zoom::utp();
         aplicacion
             .almacen
-            .entrar_zoom(&Zoom::utp(), &prueba, Some(&credenciales), || {
+            .entrar_zoom(&zoom, &zoom.sso, Some(&credenciales), || {
                 avisar_ventana(&app);
             })
             .await?;

@@ -82,7 +82,7 @@ impl Credenciales {
     }
 }
 
-/// Direcciones del inicio de sesión de Zoom.
+/// Direcciones del inicio de sesión de Zoom. `sso` lleva a Microsoft si no hay sesión.
 #[derive(Debug, Clone)]
 pub struct Zoom {
     pub sso: Url,
@@ -93,7 +93,7 @@ impl Zoom {
     pub fn utp() -> Self {
         let url = |texto| Url::parse(texto).expect("dirección fija y válida");
         Self {
-            sso: url("https://utpvirtual.zoom.us/web/sso/login?en=signin"),
+            sso: url("https://utpvirtual.zoom.us/profile"),
             microsoft: url("https://login.microsoftonline.com"),
         }
     }
@@ -107,8 +107,12 @@ impl Zoom {
 
     fn pide_login(&self, direccion: &str) -> bool {
         self.es_zoom(direccion)
-            && Url::parse(direccion)
-                .is_ok_and(|u| u.path().starts_with("/signin") || u.path().starts_with("/web/sso/"))
+            && Url::parse(direccion).is_ok_and(|u| {
+                // `/saml/` es el paso entre Zoom y Microsoft, de ida y de vuelta.
+                ["/signin", "/web/sso/", "/saml/"]
+                    .iter()
+                    .any(|ruta| u.path().starts_with(ruta))
+            })
     }
 
     fn es_microsoft(&self, direccion: &str) -> bool {
@@ -304,7 +308,7 @@ impl Almacen {
             })
             .await;
         let resultado = match oculto {
-            Err(ErrorSesion::Tiempo) if credenciales.is_some() => {
+            Err(ErrorSesion::Tiempo | ErrorSesion::ZoomInsiste) if credenciales.is_some() => {
                 avisar_ventana();
                 self.con_pestana(true, async |pestana| {
                     asegurar_zoom(pestana, zoom, prueba, credenciales, true).await
@@ -394,6 +398,16 @@ const LOGIN_MICROSOFT: &str = r#"
 if (!sitios.includes(location.origin)) return 'fuera';
 if (visible('#passwordError')) return 'rechaza contrasena';
 if (visible('#usernameError')) return 'rechaza correo';
+const cuentas = [...document.querySelectorAll('[role=button][data-test-id]')];
+const otra = visible('#otherTile');
+if (cuentas.length && otra) {
+  if (!datos) return 'pide';
+  if (window.cuentaElegidaPorLaApp) return 'espera';
+  window.cuentaElegidaPorLaApp = true;
+  const suya = (c) => c.dataset.testId.toLowerCase() === datos.usuario.toLowerCase();
+  (cuentas.find(suya) ?? otra).click();
+  return 'elige cuenta';
+}
 const boton = visible('#idSIButton9');
 if (!boton) return 'espera';
 if (visible('#KmsiCheckboxField, #idBtn_Back') && !visible('input[name=passwd], input[name=loginfmt]')) {
@@ -486,20 +500,27 @@ async fn asegurar_zoom(
     credenciales: Option<&Credenciales>,
     visible: bool,
 ) -> Result<(), ErrorSesion> {
-    let limite = limite(visible);
     if abre_en_zoom(pestana, zoom, prueba).await? {
         return Ok(());
     }
+    let limite = limite(visible);
     let correo = credenciales.map(Credenciales::con_correo);
     pestana.ir(zoom.sso.as_str()).await?;
     let mut enviado = false;
+    let mut quieta = 0;
     while Instant::now() < limite {
         sleep(REVISION).await;
         let direccion = pestana.mirar("location.href").await?;
         let direccion = direccion.as_str().unwrap_or_default();
         if zoom.es_zoom(direccion) {
             if zoom.pide_login(direccion) {
+                quieta = 0;
                 pestana.mirar(CONTINUAR_ZOOM).await?;
+                continue;
+            }
+            // Irse antes de que termine de volver de Microsoft perdería la sesión.
+            quieta += 1;
+            if quieta < REVISIONES_QUIETA {
                 continue;
             }
             // Volver a la página de prueba confirma que la sesión sirve de verdad.
@@ -509,6 +530,7 @@ async fn asegurar_zoom(
                 Err(ErrorSesion::ZoomInsiste)
             };
         }
+        quieta = 0;
         let sitio = std::slice::from_ref(&zoom.microsoft);
         let datos = correo.as_ref().filter(|_| !enviado);
         let paso = pestana.mirar(&guion(LOGIN_MICROSOFT, sitio, datos)).await?;
@@ -606,6 +628,7 @@ mod pruebas {
         assert!(!zoom.pide_login("https://zoom.us.ejemplo.com/signin"));
         assert!(zoom.pide_login("https://us02web.zoom.us/signin?x=1"));
         assert!(zoom.pide_login("https://utpvirtual.zoom.us/web/sso/login"));
+        assert!(zoom.pide_login("https://utpvirtual.zoom.us/saml/login?from=x"));
         assert!(!zoom.pide_login("https://utpvirtual.zoom.us/rec/share/abc"));
         assert!(!zoom.es_microsoft("https://login.microsoftonline.com.ejemplo.com/"));
     }

@@ -16,7 +16,7 @@ pub fn run() {
             let rutas = app.path();
             let aplicacion = ordenes::Aplicacion::nueva(
                 rutas.app_local_data_dir()?,
-                rutas.local_data_dir()?.join("UTP Class Downloader"),
+                &rutas.local_data_dir()?.join("UTP Class Downloader"),
             );
             ordenes::aplicar_tema(app.handle(), aplicacion.tema());
             app.manage(aplicacion);

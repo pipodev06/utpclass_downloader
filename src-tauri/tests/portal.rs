@@ -106,6 +106,8 @@ fn zoom(ruta: &str, peticion: &str, microsoft: &str) -> Respuesta {
         "/web/sso/login" => pagina(format!(
             "<button onclick=\"location='{microsoft}/correo'\">Continue</button>"
         )),
+        // Como Zoom: la sesión recién queda cuando esta página termina.
+        "/saml/SSO" => pagina("<script>setTimeout(()=>location='/vuelta',1500)</script>"),
         "/vuelta" => Respuesta(
             "302 Found\r\nSet-Cookie: zoom=si; Max-Age=3600; Path=/\r\nLocation: /profile",
             HTML,
@@ -121,8 +123,11 @@ fn microsoft(zoom: &str) -> Respuesta {
     pagina(format!(
         r#"<input name=loginfmt><input name=passwd type=password aria-hidden=true>
 <div id=passwordError style=display:none>mal</div><input type=button id=idBtn_Back value=No style=display:none>
-<input type=button id=idSIButton9 value=Siguiente><script>
+<input type=button id=idSIButton9 value=Siguiente style=display:none>
+<div id=cuentas><div role=button data-test-id=otra@utp.edu.pe>otra</div>
+<div role=button data-test-id=U1@utp.edu.pe id=suya>u1</div><div role=button id=otherTile>Otra</div></div><script>
 let paso = 0; const e = (s) => document.querySelector(s);
+suya.onclick = () => {{ cuentas.remove(); idSIButton9.style.display = ''; }};
 idSIButton9.onclick = () => {{
   if (paso === 0) {{
     if (e('[name=loginfmt]').value !== 'u1@utp.edu.pe') return;
@@ -130,7 +135,7 @@ idSIButton9.onclick = () => {{
   }} else if (paso === 1) {{
     if (e('[name=passwd]').value !== {clave}) {{ passwordError.style.display = ''; return; }}
     e('[name=passwd]').style.display = 'none'; idBtn_Back.style.display = ''; paso = 2;
-  }} else location = '{zoom}/vuelta';
+  }} else location = '{zoom}/saml/SSO';
 }};</script>"#
     ))
 }
