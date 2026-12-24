@@ -37,10 +37,21 @@ function EstadoFila({ fila, alReintentar }: { fila: Fila; alReintentar: () => vo
   const completo =
     datos.materialesListos === datos.materiales &&
     datos.grabacionesListas + datos.grabacionesNoDisponibles === datos.grabaciones;
+  const borradas = datos.grabacionesNoDisponibles;
+  let texto = "Leído";
   if (completo && datos.materiales + datos.grabaciones > 0) {
-    return <Estado tipo="bien">Todo descargado</Estado>;
+    texto = borradas > 0 ? "Al día" : "Todo descargado";
   }
-  return <Estado tipo="bien">Leído</Estado>;
+  return (
+    <Estado tipo="bien">
+      {texto}
+      {borradas > 0 && (
+        <span className="nota" title="Zoom ya no las tiene, así que no se pueden bajar">
+          {numero(borradas)} {borradas === 1 ? "borrada" : "borradas"} de Zoom
+        </span>
+      )}
+    </Estado>
+  );
 }
 
 interface Props {

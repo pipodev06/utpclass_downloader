@@ -238,6 +238,10 @@ h2 {
   margin-top: calc((1lh - 16px) / 2);
 }
 
+.estado .nota {
+  display: block;
+}
+
 .estado--bien svg {
   color: var(--success);
 }
@@ -399,7 +403,7 @@ h2 {
 }
 
 .tabla__estado {
-  width: 168px;
+  width: 176px;
 }
 
 .tabla__curso {
