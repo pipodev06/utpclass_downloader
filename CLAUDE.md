@@ -10,7 +10,7 @@ App de escritorio (Tauri 2, Rust + React con TypeScript) que baja materiales y g
 - `cargo test --test portal -- --ignored`: abre Edge oculto contra un portal, un Zoom y un Microsoft simulados.
 - `cargo run --example descargar -- <carpeta de datos> <carpeta de prueba> [grabaciones]`: baja de verdad tres materiales y una grabación; usar una carpeta temporal.
 - `cargo run --example listar -- <carpeta de datos>`: prueba real de la API con la sesión que dejó guardada la app; solo muestra cantidades.
-- `node herramientas/publicar.mjs`: compila y firma el instalador, y deja en `src-tauri/target/publicar` lo que va en el release `vX.Y.Z`. No publica nada.
+- `node herramientas/publicar.mjs`: pide la contraseña de la llave, compila y firma el instalador, y deja en `src-tauri/target/publicar` lo que va en el release `vX.Y.Z`. No publica nada.
 
 ## Decisiones
 

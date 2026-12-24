@@ -1,0 +1,82 @@
+// Contraseña de la llave de firma: se pide en la terminal y se comprueba antes de compilar.
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** Pide un texto y muestra un asterisco por letra. Ctrl+C sale. */
+function pedirOculto(pregunta) {
+  const { stdin, stdout } = process;
+  stdout.write(pregunta);
+  stdin.setRawMode(true);
+  stdin.setEncoding("utf8");
+  stdin.resume();
+  return new Promise((listo) => {
+    let letras = [];
+    const terminar = () => {
+      stdin.off("data", leer);
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdout.write("\n");
+    };
+    const leer = (texto) => {
+      // Las flechas y otras teclas especiales llegan como una secuencia que empieza con Escape.
+      if (texto.startsWith("\x1b")) return;
+      for (const letra of texto) {
+        if (letra === "\r" || letra === "\n") {
+          terminar();
+          listo(letras.join(""));
+          return;
+        }
+        if (letra === "\x03") {
+          terminar();
+          process.exit(130);
+        }
+        if (letra === "\b" || letra === "\x7f") {
+          if (letras.pop() !== undefined) stdout.write("\b \b");
+        } else if (letra >= " ") {
+          letras.push(letra);
+          stdout.write("*");
+        }
+      }
+    };
+    stdin.on("data", leer);
+  });
+}
+
+/** Firma un archivo de prueba: así un error al escribirla no se descubre después de compilar. */
+async function abreLaLlave(llave, clave) {
+  const carpeta = await mkdtemp(join(tmpdir(), "firma-"));
+  try {
+    const archivo = join(carpeta, "prueba.txt");
+    await writeFile(archivo, "prueba");
+    const { TAURI_SIGNING_PRIVATE_KEY: _, ...entorno } = process.env;
+    const firma = spawnSync(`pnpm tauri signer sign "${archivo}"`, {
+      shell: true,
+      stdio: "ignore",
+      env: {
+        ...entorno,
+        TAURI_SIGNING_PRIVATE_KEY_PATH: llave,
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: clave,
+      },
+    });
+    return firma.status === 0;
+  } finally {
+    await rm(carpeta, { recursive: true, force: true });
+  }
+}
+
+/** La contraseña de `llave`, o `null` tras tres intentos fallidos. */
+export async function pedirClave(llave) {
+  const guardada = process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
+  if (guardada !== undefined || !process.stdin.isTTY) {
+    const clave = guardada ?? "";
+    return (await abreLaLlave(llave, clave)) ? clave : null;
+  }
+  for (let intento = 0; intento < 3; intento++) {
+    const clave = await pedirOculto("Contraseña de la llave (Intro si no tiene): ");
+    if (await abreLaLlave(llave, clave)) return clave;
+    console.error("No se pudo firmar con esa contraseña.");
+  }
+  return null;
+}

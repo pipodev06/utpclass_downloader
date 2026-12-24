@@ -4,10 +4,18 @@ import { spawnSync } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pedirClave } from "./clave.mjs";
 
 const REPO = "https://github.com/pipodev06/utpclass_downloader";
 const raiz = join(import.meta.dirname, "..", "src-tauri");
 const { productName, version } = JSON.parse(await readFile(join(raiz, "tauri.conf.json"), "utf8"));
+
+const llave = join(homedir(), ".tauri", "utpclass_downloader.key");
+const clave = await pedirClave(llave);
+if (clave === null) {
+  console.error(`No se pudo firmar con ${llave}: revisa la contraseña.`);
+  process.exit(1);
+}
 
 const compilacion = spawnSync("pnpm tauri build", {
   cwd: join(raiz, ".."),
@@ -15,8 +23,8 @@ const compilacion = spawnSync("pnpm tauri build", {
   stdio: "inherit",
   env: {
     ...process.env,
-    TAURI_SIGNING_PRIVATE_KEY: join(homedir(), ".tauri", "utpclass_downloader.key"),
-    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+    TAURI_SIGNING_PRIVATE_KEY: llave,
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: clave,
     // Sin esto, el ejecutable lleva las rutas del equipo, con el nombre de usuario.
     CARGO_ENCODED_RUSTFLAGS: [
       `--remap-path-prefix=${homedir()}=~`,
