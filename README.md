@@ -1,52 +1,136 @@
-<img src="src-tauri/icono.svg" width="72" alt="">
+<div align="center">
 
-# UTPClass Downloader
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/banner-oscuro.svg">
+  <img src="imagenes/banner.svg" alt="UTPClass Downloader: descarga los materiales y grabaciones de tus cursos de UTP Class" width="100%">
+</picture>
 
-App de escritorio para Windows que baja los materiales y las grabaciones de Zoom de tus cursos de UTP Class, sin entrar curso por curso. También reúne tus tareas y evaluaciones.
+![Última versión](https://img.shields.io/github/v/release/pipodev06/utpclass_downloader?label=versi%C3%B3n&color=4F7F78&style=flat-square&labelColor=2D3235)
+![Rust 2024](https://img.shields.io/badge/Rust-2024-4F7F78?style=flat-square&labelColor=2D3235)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-4F7F78?style=flat-square&labelColor=2D3235)
+![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-4F7F78?style=flat-square&labelColor=2D3235)
+![Licencia MIT](https://img.shields.io/badge/licencia-MIT-4F7F78?style=flat-square&labelColor=2D3235)
 
+[Descargas](#descargas) · [Funciones](#funciones) · [Instalación](#instalación) · [Uso](#uso) · [Seguridad](#seguridad)
+
+</div>
+
+![Lista de cursos con sus materiales, grabaciones y estado](imagenes/portada.png)
+
+> [!NOTE]
 > Proyecto independiente, sin relación con la Universidad Tecnológica del Perú. Úsalo solo con tu propia cuenta y para tu estudio personal: el material pertenece a sus autores y no debe redistribuirse.
 
-![Lista de cursos](docs/cursos.png)
+## Descargas
 
-![Descargas en curso](docs/descargas.png)
+Baja el instalador para Windows 10 u 11 desde la [última versión](https://github.com/pipodev06/utpclass_downloader/releases/latest).
+
+## Funciones
+
+| Cursos | Descargas |
+|---|---|
+| **Lee todos tus cursos**, de todos los ciclos, en pocos segundos · junta los videos de YouTube de cada curso en un `youtube.html` | **Materiales**: PDF, presentaciones, documentos y videos en `periodo / curso / semana`, sin repetir lo que ya tienes · **grabaciones de Zoom**, varias a la vez |
+| **Tareas** | **Cuenta** |
+| **Tareas y evaluaciones** ordenadas por fecha de entrega, con un enlace a cada una | **Inicio de sesión** en el portal y en Zoom desde la app · opción de recordar la contraseña en el equipo |
+
+<details>
+<summary>Descargas en curso</summary>
+
+![Descargas en curso, con el avance de cada archivo y las que fallaron](imagenes/descargas.png)
+
+</details>
 
 Las capturas usan datos inventados.
 
-## Qué hace
+## Cómo funciona
 
-- Lee todos tus cursos, de todos los ciclos, en pocos segundos.
-- Baja PDF, presentaciones, documentos y videos a `periodo / curso / semana`, y salta lo que ya tienes.
-- Baja las grabaciones de Zoom, varias a la vez.
-- Junta los videos de YouTube de cada curso en un `youtube.html`.
-- Ordena las tareas por fecha de entrega, con un enlace a cada una.
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#F0F1EE','primaryBorderColor':'#4F7F78','primaryTextColor':'#2D3235','lineColor':'#4F7F78'}}}%%
+flowchart LR
+  I["Interfaz React"] --> N["Núcleo en Rust"]
+  N -- "cursos y tareas" --> P["Portal UTP Class"]
+  N -- "materiales" --> D["Carpeta de descargas"]
+  N -- "grabaciones" --> E["Edge oculto"]
+  E --> Z["Zoom"]
+  E --> D
+```
 
-## Instalar
+| Pieza | Qué hace |
+|---|---|
+| **Interfaz** | Muestra cursos, tareas, descargas y configuración. |
+| **Núcleo** | Lee el portal, ordena los nombres y baja los materiales. |
+| **Edge** | Inicia sesión con un perfil propio de la app y baja las grabaciones, que Zoom solo entrega en su página. |
 
-1. Descarga el instalador desde [Releases](https://github.com/pipodev06/utpclass_downloader/releases/latest).
+## Requisitos
+
+- Windows 10 u 11.
+- Microsoft Edge, que ya viene incluido.
+- Una cuenta de UTP Class.
+
+## Instalación
+
+1. Descarga y ejecuta el instalador de la [última versión](https://github.com/pipodev06/utpclass_downloader/releases/latest).
 2. Windows puede mostrar «Editor desconocido», porque el instalador no tiene un certificado de pago. Haz clic en «Más información» y luego en «Ejecutar de todas formas».
-3. En **Configuración**, escribe tu usuario y contraseña de la UTP e inicia sesión en el portal y en Zoom.
-4. En **Cursos**, haz clic en **Leer cursos**, marca los que quieras y descarga.
 
-Requiere Windows 10 u 11 con Microsoft Edge, que ya viene incluido.
+## Uso
 
-## Tu cuenta
+1. En **Configuración**, escribe tu usuario y contraseña de la UTP e inicia sesión en el portal y en Zoom.
+2. En **Cursos**, haz clic en **Leer cursos**, marca los que quieras y descarga.
 
-- La contraseña solo se escribe en las páginas de inicio de sesión de la UTP y de Microsoft, con un Edge propio de la app. No pasa por ningún otro servidor.
-- Vive en memoria hasta que cierras la app. Si marcas «Recordar en este equipo», se guarda en el Administrador de credenciales de Windows.
-- La sesión queda en `%LOCALAPPDATA%\com.pipodev06.utpclassdownloader`, sin cifrar, como en cualquier navegador: no compartas esa carpeta. «Cerrar sesión y borrar datos» la elimina.
-- La app no recoge estadísticas. Solo se conecta a la UTP, Zoom, Microsoft y GitHub, donde busca actualizaciones.
+## Seguridad
 
-## Desarrollo
+- **Contraseña:** solo se escribe en las páginas de inicio de sesión de la UTP y de Microsoft, con un Edge propio de la app. No pasa por ningún otro servidor.
+- **Dónde se guarda:** vive en memoria hasta que cierras la app. Si marcas «Recordar en este equipo», se guarda en el Administrador de credenciales de Windows.
+- **Privacidad:** la app no recoge estadísticas. Solo se conecta a la UTP, Zoom, Microsoft y GitHub, donde busca actualizaciones.
+
+> [!WARNING]
+> La sesión queda en `%LOCALAPPDATA%\com.pipodev06.utpclassdownloader`, sin cifrar, como en cualquier navegador: no compartas esa carpeta. «Cerrar sesión y borrar datos» la elimina.
+
+## Compilar desde el código
 
 Necesitas [Rust](https://rustup.rs), Node 24 con pnpm y los [requisitos de Tauri](https://tauri.app/start/prerequisites/).
 
-```
+```powershell
 pnpm install
 pnpm tauri dev
 ```
 
 Pruebas y revisión: `pnpm lint`, `pnpm typecheck` y, en `src-tauri/`, `cargo clippy --all-targets` y `cargo test`. Más detalles en [CLAUDE.md](CLAUDE.md).
 
+## Estructura
+
+```text
+src/
+├── compartido/          # piezas comunes de la interfaz
+├── estilos/             # tokens y estilos globales
+└── funcionalidades/     # cursos, tareas, descargas y configuración
+src-tauri/src/
+├── nucleo/              # lógica pura: nombres, materiales, tareas y grabaciones
+├── descargas/           # archivos y grabaciones de Zoom
+├── portal.rs            # lectura de UTP Class
+├── navegador.rs         # control de Edge
+└── actualizacion.rs     # búsqueda de versiones nuevas
+herramientas/            # publicar.mjs: compila y firma el instalador
+```
+
+## Tecnologías
+
+| Pieza | Para qué |
+|---|---|
+| Tauri 2 · Rust | Aplicación de escritorio y descargas |
+| React 19 · TypeScript · Vite 8 | Interfaz |
+| reqwest · tokio | Red y tareas en paralelo |
+| keyring | Administrador de credenciales de Windows |
+
+## Limitaciones
+
+- Solo funciona en Windows.
+- El instalador no tiene firma digital de Windows.
+
 ## Licencia
 
 [MIT](LICENSE)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/pie-oscuro.svg">
+  <img src="imagenes/pie.svg" alt="Hecho por pipodev" width="100%">
+</picture>
