@@ -1,17 +1,17 @@
 <div align="center">
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="imagenes/banner-oscuro.svg">
   <img src="imagenes/banner.svg" alt="UTPClass Downloader: descarga los materiales y grabaciones de tus cursos de UTP Class" width="100%">
 </picture>
+</p>
 
 ![Última versión](https://img.shields.io/github/v/release/pipodev06/utpclass_downloader?label=versi%C3%B3n&color=4F7F78&style=flat-square&labelColor=2D3235)
 ![Rust 2024](https://img.shields.io/badge/Rust-2024-4F7F78?style=flat-square&labelColor=2D3235)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-4F7F78?style=flat-square&labelColor=2D3235)
-![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-4F7F78?style=flat-square&labelColor=2D3235)
-![Licencia MIT](https://img.shields.io/badge/licencia-MIT-4F7F78?style=flat-square&labelColor=2D3235)
 
-[Descargas](#descargas) · [Funciones](#funciones) · [Instalación](#instalación) · [Uso](#uso) · [Seguridad](#seguridad)
+[Descargas](#descargas) · [Funciones](#funciones) · [Cómo funciona](#cómo-funciona) · [Instalación](#instalación) · [Uso](#uso) · [Seguridad](#seguridad)
 
 </div>
 
@@ -43,16 +43,12 @@ Las capturas usan datos inventados.
 
 ## Cómo funciona
 
-```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#F0F1EE','primaryBorderColor':'#4F7F78','primaryTextColor':'#2D3235','lineColor':'#4F7F78'}}}%%
-flowchart LR
-  I["Interfaz React"] --> N["Núcleo en Rust"]
-  N -- "cursos y tareas" --> P["Portal UTP Class"]
-  N -- "materiales" --> D["Carpeta de descargas"]
-  N -- "grabaciones" --> E["Edge oculto"]
-  E --> Z["Zoom"]
-  E --> D
-```
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/flujo-oscuro.svg">
+  <img src="imagenes/flujo.svg" alt="La interfaz usa el núcleo en Rust, que lee el portal y baja los materiales; las grabaciones de Zoom se bajan con Edge" width="100%">
+</picture>
+</p>
 
 | Pieza | Qué hace |
 |---|---|
