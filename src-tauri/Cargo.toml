@@ -1,6 +1,6 @@
 [package]
 name = "utpclass_downloader"
-version = "1.0.0"
+version = "1.0.1"
 description = "Descarga materiales y grabaciones de los cursos de UTP Class"
 authors = ["pipodev06"]
 license = "MIT"
