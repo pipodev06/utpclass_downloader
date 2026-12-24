@@ -43,7 +43,7 @@ pub enum ErrorListado {
 pub enum Avance<'a> {
     /// Se abrió la ventana de Edge: el portal pide algo que la app no sabe completar.
     VentanaAbierta,
-    Cursos(usize),
+    Cursos(&'a [Curso]),
     Curso(&'a Entrada),
 }
 
@@ -160,10 +160,11 @@ pub async fn listar(
     avisar: impl Fn(Avance<'_>),
 ) -> Result<Listado, ErrorListado> {
     let (api, cursos) = abrir(almacen, portal, credenciales, &avisar).await?;
-    avisar(Avance::Cursos(cursos.len()));
+    avisar(Avance::Cursos(&cursos));
     let anteriores = anterior.map_or(&[][..], |l| &l.cursos);
     let (api, avisar) = (&api, &avisar);
-    let entradas: Vec<Entrada> = stream::iter(&cursos)
+    let lecturas: Vec<_> = cursos
+        .iter()
         .map(|curso| async move {
             let entrada = api
                 .entrada(curso, entrada_anterior(anteriores, curso))
@@ -171,9 +172,8 @@ pub async fn listar(
             avisar(Avance::Curso(&entrada));
             entrada
         })
-        .buffered(PARALELO)
-        .collect()
-        .await;
+        .collect();
+    let entradas: Vec<Entrada> = stream::iter(lecturas).buffered(PARALELO).collect().await;
     if entradas.iter().all(|e| e.error) {
         return Err(ErrorListado::TodosFallaron);
     }

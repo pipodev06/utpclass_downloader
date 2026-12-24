@@ -8,6 +8,7 @@ App de escritorio (Tauri 2, Rust + React con TypeScript) que baja materiales y g
 - `pnpm typecheck`, `pnpm lint`; en `src-tauri/`: `cargo clippy --all-targets`, `cargo test`.
 - `cargo test -- --ignored` (en `src-tauri/`): compara los nombres con la caché de la v2.0.1 instalada en este equipo.
 - `cargo test --test portal -- --ignored`: abre Edge oculto contra un portal, un Zoom y un Microsoft simulados.
+- `cargo run --example descargar -- <carpeta de datos> <carpeta de prueba> [grabaciones]`: baja de verdad tres materiales y una grabación; usar una carpeta temporal.
 - `cargo run --example listar -- <carpeta de datos>`: prueba real de la API con la sesión que dejó guardada la app; solo muestra cantidades.
 
 ## Decisiones
@@ -20,5 +21,8 @@ App de escritorio (Tauri 2, Rust + React con TypeScript) que baja materiales y g
 - Usuario y contraseña se escriben en la app, que los pone en el login de la UTP y en el de Microsoft (Zoom) solo si el origen es exacto. Se envían una vez por intento: repetir una contraseña mala bloquea la cuenta.
 - Edge se abre con un perfil propio (`sesion/navegador`). Tras `Browser.close` su proceso sigue vivo más de un minuto: se espera a que suelte el candado del perfil y se termina.
 - La contraseña vive en memoria; con «Recordar en este equipo» va al Administrador de credenciales de Windows (`recuerdo.rs`). Nunca se devuelve a la interfaz ni se escribe en `ajustes.json`.
+- Zoom solo entrega el archivo al botón de su página: las grabaciones se bajan con Edge oculto. Las descargas empiezan de a una porque el aviso de Edge no dice de qué pestaña viene; una vez iniciadas, corren en paralelo.
+- La carpeta temporal que recibe Edge debe ser absoluta y con `\`: si mezcla `/`, cancela la descarga sin decir por qué.
+- Los materiales se bajan directo de S3, sin la sesión. Solo se aceptan sitios de `HOSTS_ARCHIVOS`, también en las redirecciones.
 - Interfaz: tokens del skill `diseno-apps`, estilo neutro, en `src/estilos/`.
 - Datos de la app en `%LOCALAPPDATA%\com.pipodev06.utpclassdownloader`; los de la v2.0.1 solo se leen.

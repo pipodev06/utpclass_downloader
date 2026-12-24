@@ -11,7 +11,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use thiserror::Error;
 use tokio::process::{Child, Command};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 use win32job::{ExtendedLimitInfo, Job};
@@ -20,6 +20,7 @@ const ESPERA_ARRANQUE: Duration = Duration::from_secs(20);
 const ESPERA_RELANZADO: Duration = Duration::from_secs(8);
 const ESPERA_ORDEN: Duration = Duration::from_secs(30);
 const ESPERA_CIERRE: Duration = Duration::from_secs(5);
+const AVISOS: usize = 1024;
 
 #[derive(Debug, Error)]
 pub enum ErrorNavegador {
@@ -35,8 +36,8 @@ pub enum ErrorNavegador {
     Orden(String),
 }
 
-/// Aviso que manda una pestaña sin que se le pregunte.
-#[derive(Debug)]
+/// Aviso que manda una pestaña, o el navegador, sin que se le pregunte.
+#[derive(Debug, Clone)]
 pub struct Evento {
     pub metodo: String,
     pub datos: Value,
@@ -44,10 +45,11 @@ pub struct Evento {
 
 type Respuesta = Result<Value, ErrorNavegador>;
 
-#[derive(Default)]
 struct Rutas {
     pendientes: HashMap<u64, oneshot::Sender<Respuesta>>,
     pestanas: HashMap<String, mpsc::UnboundedSender<Evento>>,
+    /// Avisos del navegador, como el avance de las descargas.
+    globales: broadcast::Sender<Evento>,
 }
 
 /// Conexión con el navegador. `rutas` queda en `None` cuando se corta.
@@ -114,14 +116,20 @@ impl Conexion {
             }
             return;
         }
-        let destino = mensaje["sessionId"]
-            .as_str()
-            .and_then(|s| rutas.pestanas.get(s));
-        if let Some(destino) = destino {
-            let _ = destino.send(Evento {
-                metodo,
-                datos: mensaje["params"].take(),
-            });
+        let evento = Evento {
+            metodo,
+            datos: mensaje["params"].take(),
+        };
+        // Que nadie escuche no es un error.
+        match mensaje["sessionId"].as_str() {
+            Some(pestana) => {
+                if let Some(destino) = rutas.pestanas.get(pestana) {
+                    let _ = destino.send(evento);
+                }
+            }
+            None => {
+                let _ = rutas.globales.send(evento);
+            }
         }
     }
 }
@@ -134,7 +142,11 @@ async fn conectar(direccion: &str) -> Result<Arc<Conexion>, ErrorNavegador> {
     let (salida, mut ordenes) = mpsc::unbounded_channel::<String>();
     let conexion = Arc::new(Conexion {
         salida,
-        rutas: Mutex::new(Some(Rutas::default())),
+        rutas: Mutex::new(Some(Rutas {
+            pendientes: HashMap::new(),
+            pestanas: HashMap::new(),
+            globales: broadcast::channel(AVISOS).0,
+        })),
         siguiente: AtomicU64::new(1),
     });
     tokio::spawn(async move {
@@ -265,14 +277,40 @@ impl Navegador {
                 .iter()
                 .find(|d| d["type"] == "page" && d["url"] == "about:blank")
         });
-        let destino = match abierta {
-            Some(destino) => destino["targetId"].clone(),
-            None => self
-                .conexion
-                .ordenar(None, "Target.createTarget", json!({"url": "about:blank"}))
-                .await?["targetId"]
-                .take(),
-        };
+        match abierta {
+            Some(destino) => self.unir(destino["targetId"].clone()).await,
+            None => self.pestana_nueva().await,
+        }
+    }
+
+    pub async fn pestana_nueva(&self) -> Result<Pestana, ErrorNavegador> {
+        let mut creada = self
+            .conexion
+            .ordenar(None, "Target.createTarget", json!({"url": "about:blank"}))
+            .await?;
+        self.unir(creada["targetId"].take()).await
+    }
+
+    /// Guarda las descargas en `carpeta`, con un identificador como nombre, y avisa su avance.
+    pub async fn recibir_descargas(&self, carpeta: &Path) -> Result<(), ErrorNavegador> {
+        self.conexion
+            .ordenar(
+                None,
+                "Browser.setDownloadBehavior",
+                json!({"behavior": "allowAndName", "downloadPath": carpeta, "eventsEnabled": true}),
+            )
+            .await
+            .map(drop)
+    }
+
+    /// Avisos del navegador desde este momento.
+    pub fn avisos(&self) -> Result<broadcast::Receiver<Evento>, ErrorNavegador> {
+        let rutas = self.conexion.rutas();
+        let rutas = rutas.as_ref().ok_or(ErrorNavegador::Cerrado)?;
+        Ok(rutas.globales.subscribe())
+    }
+
+    async fn unir(&self, destino: Value) -> Result<Pestana, ErrorNavegador> {
         let union = self
             .conexion
             .ordenar(
@@ -362,6 +400,11 @@ impl Pestana {
     /// Siguiente evento, o `Cerrado` si cerraron la pestaña o el navegador.
     pub async fn evento(&mut self) -> Result<Evento, ErrorNavegador> {
         self.eventos.recv().await.ok_or(ErrorNavegador::Cerrado)
+    }
+
+    pub async fn cerrar(self) {
+        // Si ya estaba cerrada, da igual.
+        let _ = self.ordenar("Page.close", json!({})).await;
     }
 
     pub async fn ir(&self, direccion: &str) -> Result<(), ErrorNavegador> {

@@ -47,6 +47,11 @@ export function Cuenta({ cuenta, alCambiar }: Props) {
   const faltaUsuario = !usuario.trim();
   const faltaContrasena = !contrasena && !sirveLaGuardada;
 
+  // Con la sesión iniciada no hay nada que hacer, salvo que se escriban otros datos.
+  const mismaCuenta = !contrasena && usuario.trim() === cuenta.usuario;
+  const portalListo = mismaCuenta && cuenta.portalVence !== null && !errores.portal;
+  const zoomListo = mismaCuenta && cuenta.zoomIniciado !== null && !errores.zoom;
+
   async function iniciar(servicio: Servicio) {
     setRevisar(true);
     if (faltaUsuario) return campoUsuario.current?.focus();
@@ -201,7 +206,12 @@ export function Cuenta({ cuenta, alCambiar }: Props) {
         <div className="servicio">
           <span className="servicio__nombre">Portal</span>
           {estadoDe("portal")}
-          <button type="submit" className="boton boton--principal" disabled={enCurso !== null}>
+          <button
+            type="submit"
+            className="boton boton--principal"
+            disabled={enCurso !== null || portalListo}
+            title={portalListo ? "La sesión ya está iniciada" : undefined}
+          >
             Iniciar sesión
           </button>
         </div>
@@ -211,7 +221,8 @@ export function Cuenta({ cuenta, alCambiar }: Props) {
           <button
             type="button"
             className="boton"
-            disabled={enCurso !== null}
+            disabled={enCurso !== null || zoomListo}
+            title={zoomListo ? "La sesión ya está iniciada" : undefined}
             onClick={() => void iniciar("zoom")}
           >
             Iniciar sesión en Zoom
@@ -233,8 +244,8 @@ export function Cuenta({ cuenta, alCambiar }: Props) {
       <dialog ref={dialogo} className="dialogo" aria-labelledby="titulo-salir">
         <h2 id="titulo-salir">¿Cerrar sesión?</h2>
         <p>
-          Se borran de este equipo tu usuario, tu contraseña y las sesiones del portal y de Zoom.
-          Los archivos descargados se conservan.
+          Se borran de este equipo tu usuario, tu contraseña, la lista de cursos y las sesiones del
+          portal y de Zoom. Los archivos descargados se conservan.
         </p>
         <div className="dialogo__acciones">
           <button type="button" className="boton" onClick={() => dialogo.current?.close()}>

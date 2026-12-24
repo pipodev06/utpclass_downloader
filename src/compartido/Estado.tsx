@@ -1,9 +1,10 @@
-import { Circle, CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
+import { Circle, CircleAlert, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 const TIPOS = {
   bien: CircleCheck,
   mal: CircleAlert,
+  aviso: TriangleAlert,
   neutro: Circle,
   cargando: LoaderCircle,
 };

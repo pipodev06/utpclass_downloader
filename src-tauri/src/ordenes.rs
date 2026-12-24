@@ -1,7 +1,7 @@
-//! Órdenes que la interfaz puede pedir. La contraseña entra por aquí, pero nunca sale.
+//! Estado de la app y órdenes de Configuración. La contraseña entra por aquí, pero nunca sale.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
@@ -10,18 +10,27 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
 use crate::ajustes::{Ajustes, Tema};
+use crate::descargas::Descargas;
+use crate::nucleo::listado::Listado;
 use crate::recuerdo;
 use crate::sesion::{Almacen, Credenciales, ErrorSesion, Portal, Zoom};
 
-type Resultado<T> = Result<T, String>;
+pub(crate) type Resultado<T> = Result<T, String>;
 
 pub struct Aplicacion {
     datos: PathBuf,
-    almacen: Almacen,
+    /// Datos de la v2.0.1, solo de lectura.
+    anterior: PathBuf,
+    pub(crate) almacen: Almacen,
+    pub(crate) descargas: Arc<Descargas>,
+    listado: Mutex<Option<Arc<Listado>>>,
+    pub(crate) leyendo: tokio::sync::Mutex<()>,
     ajustes: Mutex<Ajustes>,
     credenciales: Mutex<Option<Credenciales>>,
-    /// El perfil de Edge admite un solo uso a la vez.
-    turno: tokio::sync::Mutex<()>,
+}
+
+fn ruta_listado(datos: &Path) -> PathBuf {
+    datos.join("cache").join("listado.json")
 }
 
 fn abrir<T>(cerrojo: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -30,18 +39,61 @@ fn abrir<T>(cerrojo: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Aplicacion {
     /// `anterior`: datos de la v2.0.1, solo de lectura.
-    pub fn nueva(datos: PathBuf, anterior: &Path) -> Self {
+    pub fn nueva(
+        datos: PathBuf,
+        anterior: PathBuf,
+        almacen: Almacen,
+        descargas: Arc<Descargas>,
+    ) -> Self {
         Self {
-            almacen: Almacen::nuevo(&datos),
-            ajustes: Mutex::new(Ajustes::cargar(&datos, anterior)),
+            almacen,
+            descargas,
+            listado: Mutex::new(Listado::cargar(&ruta_listado(&datos)).map(Arc::new)),
+            leyendo: tokio::sync::Mutex::new(()),
+            ajustes: Mutex::new(Ajustes::cargar(&datos, &anterior)),
             credenciales: Mutex::new(recuerdo::leer()),
-            turno: tokio::sync::Mutex::new(()),
             datos,
+            anterior,
         }
     }
 
     pub fn tema(&self) -> Tema {
         abrir(&self.ajustes).tema
+    }
+
+    pub(crate) fn ajustes(&self) -> Ajustes {
+        abrir(&self.ajustes).clone()
+    }
+
+    pub(crate) fn credenciales(&self) -> Option<Credenciales> {
+        abrir(&self.credenciales).clone()
+    }
+
+    pub(crate) fn listado(&self) -> Option<Arc<Listado>> {
+        abrir(&self.listado).clone()
+    }
+
+    /// El listado del que se heredan los nombres; la primera vez, el de la v2.0.1.
+    pub(crate) fn listado_anterior(&self) -> Option<Arc<Listado>> {
+        self.listado()
+            .or_else(|| Listado::cargar(&ruta_listado(&self.anterior)).map(Arc::new))
+    }
+
+    pub(crate) fn cambiar_listado(&self, listado: Arc<Listado>) -> Resultado<()> {
+        let guardado = listado.guardar(&ruta_listado(&self.datos));
+        *abrir(&self.listado) = Some(listado);
+        guardado
+            .map_err(|e| format!("Se leyeron los cursos, pero no se pudo guardar la lista: {e}"))
+    }
+
+    /// Borra la sesión y la lista de cursos de la cuenta.
+    fn olvidar_cuenta(&self) -> Result<(), ErrorSesion> {
+        self.almacen.cerrar()?;
+        *abrir(&self.listado) = None;
+        match std::fs::remove_file(ruta_listado(&self.datos)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
 
     fn cambiar_ajustes(&self, cambio: impl FnOnce(&mut Ajustes)) -> Resultado<Ajustes> {
@@ -71,7 +123,7 @@ impl Aplicacion {
     fn preparar(&self, credenciales: &Credenciales) -> Result<(), ErrorSesion> {
         let anterior = abrir(&self.ajustes).usuario.clone();
         if !anterior.is_empty() && anterior != credenciales.usuario() {
-            self.almacen.cerrar()?;
+            self.olvidar_cuenta()?;
         }
         Ok(())
     }
@@ -121,11 +173,7 @@ pub struct EstadoCuenta {
     zoom_iniciado: Option<i64>,
 }
 
-fn ocupado<E>(_: E) -> String {
-    "Ya hay un inicio de sesión en curso".to_owned()
-}
-
-fn avisar_ventana(app: &AppHandle) {
+pub(crate) fn avisar_ventana(app: &AppHandle) {
     // Si la ventana ya se cerró, no hay a quién avisar.
     let _ = app.emit("ventana-abierta", ());
 }
@@ -151,7 +199,6 @@ pub async fn iniciar_sesion(
     contrasena: String,
     recordar: bool,
 ) -> Resultado<EstadoCuenta> {
-    let _turno = aplicacion.turno.try_lock().map_err(ocupado)?;
     let credenciales = async {
         let credenciales = aplicacion.elegir(&usuario, &contrasena)?;
         aplicacion.preparar(&credenciales)?;
@@ -174,7 +221,6 @@ pub async fn iniciar_zoom(
     contrasena: String,
     recordar: bool,
 ) -> Resultado<EstadoCuenta> {
-    let _turno = aplicacion.turno.try_lock().map_err(ocupado)?;
     let credenciales = async {
         let credenciales = aplicacion.elegir(&usuario, &contrasena)?;
         aplicacion.preparar(&credenciales)?;
@@ -201,13 +247,11 @@ pub fn olvidar_contrasena(aplicacion: State<'_, Aplicacion>) -> Resultado<Estado
 
 #[tauri::command]
 pub async fn cerrar_sesion(aplicacion: State<'_, Aplicacion>) -> Resultado<EstadoCuenta> {
-    let _turno = aplicacion.turno.try_lock().map_err(ocupado)?;
+    aplicacion
+        .olvidar_cuenta()
+        .map_err(|e| format!("No se pudo cerrar la sesión: {e}"))?;
     recuerdo::borrar().map_err(|_| "Windows no dejó borrar la contraseña recordada".to_owned())?;
     *abrir(&aplicacion.credenciales) = None;
-    aplicacion
-        .almacen
-        .cerrar()
-        .map_err(|e| format!("No se pudo borrar la sesión: {e}"))?;
     aplicacion.cambiar_ajustes(|a| a.usuario.clear())?;
     Ok(aplicacion.estado())
 }
@@ -229,6 +273,7 @@ pub fn guardar_ajustes(
         a.tema = tema;
     })?;
     aplicar_tema(&app, tema);
+    aplicacion.descargas.cambiar_paralelo(ajustes.paralelo);
     Ok(ajustes)
 }
 

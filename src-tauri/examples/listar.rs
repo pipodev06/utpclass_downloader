@@ -24,7 +24,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Avance::VentanaAbierta => {
                 println!("Completa el inicio de sesión en la ventana de Edge")
             }
-            Avance::Cursos(total) => println!("{total} cursos ({:.1?})", inicio.elapsed()),
+            Avance::Cursos(cursos) => {
+                println!("{} cursos ({:.1?})", cursos.len(), inicio.elapsed())
+            }
             Avance::Curso(_) => {}
         },
     )

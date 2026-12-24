@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use base64::Engine;
@@ -12,6 +13,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 use url::{Origin, Url};
 
@@ -41,6 +43,8 @@ pub enum ErrorSesion {
     Rechazada(&'static str),
     #[error("Zoom sigue pidiendo iniciar sesión. Vuelve a intentarlo")]
     ZoomInsiste,
+    #[error("Hay otro inicio de sesión o una descarga de Zoom en curso. Espera a que termine")]
+    Ocupado,
     #[error("El portal entregó una sesión que la app no reconoce")]
     TokenInvalido,
     #[error("No se pudo guardar la sesión: {0}")]
@@ -105,7 +109,7 @@ impl Zoom {
         })
     }
 
-    fn pide_login(&self, direccion: &str) -> bool {
+    pub(crate) fn pide_login(&self, direccion: &str) -> bool {
         self.es_zoom(direccion)
             && Url::parse(direccion).is_ok_and(|u| {
                 // `/saml/` es el paso entre Zoom y Microsoft, de ida y de vuelta.
@@ -115,7 +119,7 @@ impl Zoom {
             })
     }
 
-    fn es_microsoft(&self, direccion: &str) -> bool {
+    pub(crate) fn es_microsoft(&self, direccion: &str) -> bool {
         origen(direccion).is_some_and(|o| o == self.microsoft.origin())
     }
 }
@@ -203,13 +207,32 @@ impl Sesion {
 #[derive(Debug, Clone)]
 pub struct Almacen {
     carpeta: PathBuf,
+    /// El perfil de Edge admite un solo uso a la vez.
+    turno: Arc<Mutex<()>>,
 }
+
+/// Turno para usar el perfil de Edge; se devuelve al soltarlo.
+pub struct Turno(#[allow(dead_code)] OwnedMutexGuard<()>);
 
 impl Almacen {
     pub fn nuevo(datos: &Path) -> Self {
         Self {
             carpeta: datos.join("sesion"),
+            turno: Arc::default(),
         }
+    }
+
+    fn tomar_turno(&self) -> Result<Turno, ErrorSesion> {
+        Arc::clone(&self.turno)
+            .try_lock_owned()
+            .map(Turno)
+            .map_err(|_| ErrorSesion::Ocupado)
+    }
+
+    /// Abre Edge oculto con la sesión guardada. El perfil queda ocupado hasta soltar el turno.
+    pub async fn abrir_navegador(&self) -> Result<(Navegador, Turno), ErrorSesion> {
+        let turno = self.tomar_turno()?;
+        Ok((Navegador::abrir(&self.perfil(), false).await?, turno))
     }
 
     fn ruta_token(&self) -> PathBuf {
@@ -246,8 +269,9 @@ impl Almacen {
     }
 
     /// Cierra la sesión del todo, para entrar con otra cuenta.
-    pub fn cerrar(&self) -> io::Result<()> {
-        ignorar_ausente(std::fs::remove_dir_all(&self.carpeta))
+    pub fn cerrar(&self) -> Result<(), ErrorSesion> {
+        let _turno = self.tomar_turno()?;
+        Ok(ignorar_ausente(std::fs::remove_dir_all(&self.carpeta))?)
     }
 
     /// Devuelve la sesión guardada o inicia una con Edge oculto. Solo abre la ventana si el
@@ -317,10 +341,18 @@ impl Almacen {
             }
             otro => otro,
         };
-        if resultado.is_ok() {
-            std::fs::write(self.ruta_zoom(), [])?;
+        match &resultado {
+            Ok(()) => std::fs::write(self.ruta_zoom(), [])?,
+            // No se llegó a comprobar la sesión: puede seguir sirviendo.
+            Err(ErrorSesion::Ocupado) => {}
+            Err(_) => self.olvidar_zoom()?,
         }
         resultado
+    }
+
+    /// Zoom pidió iniciar sesión: la fecha guardada ya no vale.
+    pub fn olvidar_zoom(&self) -> io::Result<()> {
+        ignorar_ausente(std::fs::remove_file(self.ruta_zoom()))
     }
 
     /// Última vez que se entró a Zoom. Esa sesión puede haber vencido desde entonces.
@@ -333,6 +365,7 @@ impl Almacen {
         visible: bool,
         tarea: impl AsyncFnOnce(&mut Pestana) -> Result<T, ErrorSesion>,
     ) -> Result<T, ErrorSesion> {
+        let _turno = self.tomar_turno()?;
         let navegador = Navegador::abrir(&self.perfil(), visible).await?;
         let resultado = match navegador.pestana().await {
             Ok(mut pestana) => tarea(&mut pestana).await,

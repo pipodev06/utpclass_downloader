@@ -39,6 +39,7 @@ base64 = "0.23.1"
 keyring = "4.2.0"
 win32job = "2.1.0"
 tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

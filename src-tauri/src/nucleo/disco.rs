@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
 
 use super::listado::Entrada;
-use super::nombres::sanitizar;
+use super::nombres::{sanitizar, sin_consulta};
 
 /// Desde este largo, Windows necesita el prefijo `\\?\`.
 #[cfg(windows)]
@@ -65,6 +65,23 @@ fn ruta_larga(ruta: PathBuf) -> PathBuf {
 #[cfg(not(windows))]
 fn ruta_larga(ruta: PathBuf) -> PathBuf {
     ruta
+}
+
+/// Marca un archivo como bajado de internet, para que Windows y Office lo abran con cuidado.
+#[cfg(windows)]
+pub fn marcar_de_internet(ruta: &Path, url: &str) -> std::io::Result<()> {
+    let mut flujo = ruta.as_os_str().to_owned();
+    flujo.push(":Zone.Identifier");
+    let origen = sin_consulta(url);
+    fs::write(
+        flujo,
+        format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={origen}\r\n"),
+    )
+}
+
+#[cfg(not(windows))]
+pub fn marcar_de_internet(_: &Path, _: &str) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// Un archivo cuenta como descargado si existe y no está vacío.
