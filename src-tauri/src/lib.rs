@@ -1,4 +1,7 @@
+pub mod navegador;
 pub mod nucleo;
+pub mod portal;
+pub mod sesion;
 
 /// Arranca la ventana principal.
 pub fn run() {
