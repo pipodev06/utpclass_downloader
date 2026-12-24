@@ -96,6 +96,8 @@ h2 {
 }
 
 .lateral__pie {
+  display: grid;
+  gap: var(--space-3);
   margin-top: auto;
   padding: 0 var(--space-2);
   font-size: var(--text-sm);
@@ -230,9 +232,10 @@ h2 {
   gap: var(--space-2);
 }
 
+/* Centrado con la primera línea del texto, sea cual sea su interlineado. */
 .estado svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: calc((1lh - 16px) / 2);
 }
 
 .estado--bien svg {
@@ -528,6 +531,10 @@ h2 {
   gap: var(--space-6);
 }
 
+.configuracion h1 {
+  line-height: var(--control-h);
+}
+
 .grupo {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr);
@@ -602,14 +609,18 @@ h2 {
 .segmentos {
   display: inline-flex;
   width: fit-content;
+  height: var(--control-h);
   padding: 2px;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
 }
 
 .segmentos label {
+  display: flex;
+  align-items: center;
   position: relative;
-  padding: var(--space-1) var(--space-3);
+  padding: 0 var(--space-3);
+  white-space: nowrap;
   border-radius: calc(var(--radius-sm) - 2px);
   color: var(--text-muted);
   cursor: pointer;

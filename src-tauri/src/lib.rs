@@ -1,3 +1,4 @@
+mod actualizacion;
 pub mod ajustes;
 mod cursos;
 pub mod descargas;
@@ -18,6 +19,14 @@ use sesion::Almacen;
 /// Arranca la ventana principal.
 pub fn run() {
     let resultado = tauri::Builder::default()
+        // Dos ventanas pelearían por el mismo perfil de Edge: se muestra la que ya está abierta.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(ventana) = app.get_webview_window("main") {
+                let _ = ventana.unminimize();
+                let _ = ventana.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -58,6 +67,8 @@ pub fn run() {
             cursos::limpiar_descargas,
             cursos::abrir_carpeta,
             cursos::abrir_tarea,
+            actualizacion::buscar_actualizacion,
+            actualizacion::instalar_actualizacion,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = resultado {

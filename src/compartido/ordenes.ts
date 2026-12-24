@@ -105,4 +105,7 @@ export const reintentarDescargas = (id?: number) =>
   invoke<void>("reintentar_descargas", { id: id ?? null });
 export const limpiarDescargas = () => invoke<Trabajo[]>("limpiar_descargas");
 export const abrirCarpeta = () => invoke<void>("abrir_carpeta");
+/** Número de la versión nueva, si la hay. */
+export const buscarActualizacion = () => invoke<string | null>("buscar_actualizacion");
+export const instalarActualizacion = () => invoke<void>("instalar_actualizacion");
 export const abrirTarea = (id: string) => invoke<void>("abrir_tarea", { id });

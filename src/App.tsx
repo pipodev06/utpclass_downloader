@@ -5,6 +5,7 @@ import { toast, Toaster } from "sonner";
 import { Estado } from "./compartido/Estado";
 import { textoError } from "./compartido/formato";
 import { type Ajustes, estadoCuenta, type EstadoCuenta, leerAjustes } from "./compartido/ordenes";
+import { usarActualizacion } from "./compartido/usarActualizacion";
 import { Configuracion } from "./funcionalidades/configuracion/Configuracion";
 import { Cursos } from "./funcionalidades/cursos/Cursos";
 import { usarCursos } from "./funcionalidades/cursos/usarCursos";
@@ -36,6 +37,7 @@ export function App() {
       .then(setCuenta)
       .catch((e: unknown) => setError(textoError(e)));
   }, []);
+  const actualizacion = usarActualizacion();
   const cursos = usarCursos(revisarCuenta);
   const { trabajos, reemplazar } = usarDescargas();
   const activas = trabajos.some(estaActivo);
@@ -121,6 +123,18 @@ export function App() {
         ))}
         {cuenta && (
           <div className="lateral__pie">
+            {actualizacion.nueva && (
+              <button
+                type="button"
+                className="boton boton--principal"
+                // Instalar cierra la app y cortaría las descargas.
+                disabled={activas || actualizacion.ocupada}
+                title={activas ? "Espera a que terminen las descargas" : undefined}
+                onClick={() => void actualizacion.instalar()}
+              >
+                {actualizacion.ocupada ? "Descargando" : `Actualizar a ${actualizacion.nueva}`}
+              </button>
+            )}
             <Estado tipo={cuenta.portalVence ? "bien" : "neutro"}>
               {cuenta.portalVence ? "Conectado" : "Sin conexión al portal"}
             </Estado>
@@ -136,6 +150,7 @@ export function App() {
               <Configuracion
                 cuenta={cuenta}
                 ajustes={ajustes}
+                actualizacion={actualizacion}
                 alCambiarCuenta={cambiarCuenta}
                 alCambiarAjustes={cambiarAjustes}
               />

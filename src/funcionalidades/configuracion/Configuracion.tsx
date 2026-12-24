@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { textoError } from "../../compartido/formato";
 import {
@@ -8,6 +9,7 @@ import {
   guardarAjustes,
   type Tema,
 } from "../../compartido/ordenes";
+import type { Actualizacion } from "../../compartido/usarActualizacion";
 import { Cuenta } from "./Cuenta";
 
 const TEMAS: [Tema, string][] = [
@@ -29,11 +31,25 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
 interface Props {
   cuenta: EstadoCuenta;
   ajustes: Ajustes;
+  actualizacion: Actualizacion;
   alCambiarCuenta: (cuenta: EstadoCuenta) => void;
   alCambiarAjustes: (ajustes: Ajustes) => void;
 }
 
-export function Configuracion({ cuenta, ajustes, alCambiarCuenta, alCambiarAjustes }: Props) {
+export function Configuracion({
+  cuenta,
+  ajustes,
+  actualizacion,
+  alCambiarCuenta,
+  alCambiarAjustes,
+}: Props) {
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    getVersion()
+      .then(setVersion)
+      .catch(() => undefined);
+  }, []);
+
   async function aplicar(cambio: Promise<Ajustes>) {
     try {
       alCambiarAjustes(await cambio);
@@ -86,6 +102,19 @@ export function Configuracion({ cuenta, ajustes, alCambiarCuenta, alCambiarAjust
               {nombre}
             </label>
           ))}
+        </div>
+      </Grupo>
+      <Grupo titulo="Acerca de">
+        <div className="fila">
+          <span>Versión {version}</span>
+          <button
+            type="button"
+            className="boton"
+            disabled={actualizacion.ocupada}
+            onClick={() => void actualizacion.buscar()}
+          >
+            Buscar actualizaciones
+          </button>
         </div>
       </Grupo>
     </div>
