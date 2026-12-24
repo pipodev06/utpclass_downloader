@@ -1,4 +1,4 @@
-//! Prueba real del inicio de sesión y la API, sin interfaz. Solo muestra cantidades.
+//! Prueba real de la API con la sesión que dejó guardada la app. Solo muestra cantidades.
 //! Uso: `cargo run --example listar -- <carpeta de datos>`
 
 use std::path::PathBuf;
@@ -15,11 +15,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("Falta la carpeta de datos")?;
     let almacen = Almacen::nuevo(&datos);
     let inicio = Instant::now();
-    let listado = listar(&almacen, &Portal::utp(), None, |avance| match avance {
-        Avance::EsperandoLogin => println!("Escribe tu usuario y contraseña en la ventana de Edge"),
-        Avance::Cursos(total) => println!("{total} cursos ({:.1?})", inicio.elapsed()),
-        Avance::Curso(_) => {}
-    })
+    let listado = listar(
+        &almacen,
+        &Portal::utp(),
+        None,
+        None,
+        |avance| match avance {
+            Avance::VentanaAbierta => {
+                println!("Completa el inicio de sesión en la ventana de Edge")
+            }
+            Avance::Cursos(total) => println!("{total} cursos ({:.1?})", inicio.elapsed()),
+            Avance::Curso(_) => {}
+        },
+    )
     .await?;
     let suma = |f: fn(&utpclass_downloader_lib::nucleo::listado::Entrada) -> usize| {
         listado.cursos.iter().map(f).sum::<usize>()

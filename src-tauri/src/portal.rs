@@ -12,7 +12,7 @@ use url::Url;
 
 use crate::nucleo::contenido::{Curso, cursos};
 use crate::nucleo::listado::{Entrada, Listado, armar_entrada, entrada_anterior};
-use crate::sesion::{Almacen, ErrorSesion, Portal, Sesion};
+use crate::sesion::{Almacen, Credenciales, ErrorSesion, Portal, Sesion};
 
 const ESPERA: Duration = Duration::from_secs(30);
 const PARALELO: usize = 8;
@@ -41,8 +41,8 @@ pub enum ErrorListado {
 
 /// Lo que va pasando mientras se arma el listado.
 pub enum Avance<'a> {
-    /// Se abrió Edge para que la persona escriba su contraseña.
-    EsperandoLogin,
+    /// Se abrió la ventana de Edge: el portal pide algo que la app no sabe completar.
+    VentanaAbierta,
     Cursos(usize),
     Curso(&'a Entrada),
 }
@@ -123,12 +123,13 @@ impl Api {
 async fn abrir(
     almacen: &Almacen,
     portal: &Portal,
+    credenciales: Option<&Credenciales>,
     avisar: &impl Fn(Avance<'_>),
 ) -> Result<(Api, Vec<Curso>), ErrorListado> {
     let mut reintento = false;
     loop {
         let sesion = almacen
-            .obtener(portal, || avisar(Avance::EsperandoLogin))
+            .obtener(portal, credenciales, || avisar(Avance::VentanaAbierta))
             .await?;
         let api = Api::nueva(&sesion, &portal.api)?;
         let fallo = match api.cursos().await {
@@ -154,10 +155,11 @@ async fn abrir(
 pub async fn listar(
     almacen: &Almacen,
     portal: &Portal,
+    credenciales: Option<&Credenciales>,
     anterior: Option<&Listado>,
     avisar: impl Fn(Avance<'_>),
 ) -> Result<Listado, ErrorListado> {
-    let (api, cursos) = abrir(almacen, portal, &avisar).await?;
+    let (api, cursos) = abrir(almacen, portal, credenciales, &avisar).await?;
     avisar(Avance::Cursos(cursos.len()));
     let anteriores = anterior.map_or(&[][..], |l| &l.cursos);
     let (api, avisar) = (&api, &avisar);

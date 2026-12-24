@@ -355,6 +355,20 @@ impl Pestana {
         self.eventos.recv().await.ok_or(ErrorNavegador::Cerrado)
     }
 
+    pub async fn ir(&self, direccion: &str) -> Result<(), ErrorNavegador> {
+        self.ordenar("Page.navigate", json!({"url": direccion}))
+            .await
+            .map(drop)
+    }
+
+    /// Como `evaluar`, pero da `Null` si la página estaba navegando y no pudo responder.
+    pub async fn mirar(&self, expresion: &str) -> Respuesta {
+        match self.evaluar(expresion).await {
+            Err(ErrorNavegador::Orden(_)) => Ok(Value::Null),
+            otro => otro,
+        }
+    }
+
     /// Valor de una expresión de JavaScript en la página.
     pub async fn evaluar(&self, expresion: &str) -> Respuesta {
         let mut respuesta = self

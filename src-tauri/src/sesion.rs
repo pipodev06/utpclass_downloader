@@ -1,5 +1,5 @@
 //! Sesión del portal: token guardado e inicio de sesión con Edge.
-//! La contraseña la escribe la persona en la ventana de Edge; la app nunca la ve.
+//! La contraseña solo se escribe en los sitios de login de la UTP y de Microsoft.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -12,7 +12,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
-use tokio::time::{Instant, sleep_until, timeout_at};
+use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 use url::{Origin, Url};
 
 use crate::navegador::{ErrorNavegador, Navegador, Pestana};
@@ -23,6 +23,9 @@ const ESPERA_OCULTO: Duration = Duration::from_secs(40);
 const ESPERA_VISIBLE: Duration = Duration::from_secs(5 * 60);
 const RECARGA: Duration = Duration::from_secs(15);
 const REVISION: Duration = Duration::from_millis(500);
+const ESPERA_ZOOM: Duration = Duration::from_secs(40);
+/// Revisiones seguidas sin moverse para dar una página de Zoom por abierta (3 s).
+const REVISIONES_QUIETA: u32 = 6;
 
 #[derive(Debug, Error)]
 pub enum ErrorSesion {
@@ -32,10 +35,77 @@ pub enum ErrorSesion {
     VentanaCerrada,
     #[error("No se completó el inicio de sesión a tiempo. Vuelve a intentarlo")]
     Tiempo,
+    #[error("Falta tu usuario o tu contraseña de la UTP")]
+    FaltanDatos,
+    #[error("{0} no aceptó tu usuario o tu contraseña. Revísalos antes de volver a intentarlo")]
+    Rechazada(&'static str),
+    #[error("Zoom sigue pidiendo iniciar sesión. Vuelve a intentarlo")]
+    ZoomInsiste,
     #[error("El portal entregó una sesión que la app no reconoce")]
     TokenInvalido,
     #[error("No se pudo guardar la sesión: {0}")]
     Disco(#[from] io::Error),
+}
+
+/// Usuario y contraseña de la UTP. Sin `Debug` ni `Serialize` a propósito.
+#[derive(Clone)]
+pub struct Credenciales {
+    usuario: String,
+    contrasena: String,
+}
+
+impl Credenciales {
+    /// `None` si falta alguno de los dos.
+    pub fn nuevas(usuario: &str, contrasena: &str) -> Option<Self> {
+        let usuario = usuario.trim();
+        (!usuario.is_empty() && !contrasena.is_empty()).then(|| Self {
+            usuario: usuario.to_owned(),
+            contrasena: contrasena.to_owned(),
+        })
+    }
+
+    /// Microsoft pide el correo completo; el portal, solo el usuario.
+    fn con_correo(&self) -> Self {
+        let mut copia = self.clone();
+        if !copia.usuario.contains('@') {
+            copia.usuario.push_str("@utp.edu.pe");
+        }
+        copia
+    }
+}
+
+/// Direcciones del inicio de sesión de Zoom.
+#[derive(Debug, Clone)]
+pub struct Zoom {
+    pub sso: Url,
+    pub microsoft: Url,
+}
+
+impl Zoom {
+    pub fn utp() -> Self {
+        let url = |texto| Url::parse(texto).expect("dirección fija y válida");
+        Self {
+            sso: url("https://utpvirtual.zoom.us/web/sso/login?en=signin"),
+            microsoft: url("https://login.microsoftonline.com"),
+        }
+    }
+
+    fn es_zoom(&self, direccion: &str) -> bool {
+        Url::parse(direccion).is_ok_and(|u| {
+            u.origin() == self.sso.origin()
+                || u.scheme() == "https" && u.host_str().is_some_and(|h| h.ends_with(".zoom.us"))
+        })
+    }
+
+    fn pide_login(&self, direccion: &str) -> bool {
+        self.es_zoom(direccion)
+            && Url::parse(direccion)
+                .is_ok_and(|u| u.path().starts_with("/signin") || u.path().starts_with("/web/sso/"))
+    }
+
+    fn es_microsoft(&self, direccion: &str) -> bool {
+        origen(direccion).is_some_and(|o| o == self.microsoft.origin())
+    }
 }
 
 /// Direcciones del portal. Se comparan por origen exacto (esquema, host y puerto).
@@ -61,10 +131,6 @@ impl Portal {
 
     fn es_api(&self, direccion: &str) -> bool {
         origen(direccion).is_some_and(|o| o == self.api.origin())
-    }
-
-    fn es_login(&self, direccion: &str) -> bool {
-        origen(direccion).is_some_and(|o| self.login.iter().any(|l| l.origin() == o))
     }
 }
 
@@ -167,37 +233,73 @@ impl Almacen {
         ignorar_ausente(std::fs::remove_dir_all(&self.carpeta))
     }
 
-    /// Devuelve la sesión guardada o inicia una: primero oculto con las cookies que haya
-    /// y, si el portal pide la contraseña, con la ventana visible.
+    /// Devuelve la sesión guardada o inicia una con Edge oculto. Solo abre la ventana si el
+    /// portal pide algo que la app no sabe completar.
     pub async fn obtener(
         &self,
         portal: &Portal,
+        credenciales: Option<&Credenciales>,
         avisar_ventana: impl FnOnce(),
     ) -> Result<Sesion, ErrorSesion> {
         if let Some(sesion) = self.guardada() {
             return Ok(sesion);
         }
-        let sesion = match self.capturar(portal, false).await? {
-            Some(sesion) => sesion,
-            None => {
+        let sesion = match self.entrar(portal, credenciales, false).await {
+            Err(ErrorSesion::Tiempo) if credenciales.is_some() => {
                 avisar_ventana();
-                self.capturar(portal, true)
-                    .await?
-                    .ok_or(ErrorSesion::Tiempo)?
+                self.entrar(portal, credenciales, true).await?
             }
+            otro => otro?,
         };
         self.guardar(&sesion)?;
         Ok(sesion)
     }
 
-    async fn capturar(
+    async fn entrar(
         &self,
         portal: &Portal,
+        credenciales: Option<&Credenciales>,
         visible: bool,
-    ) -> Result<Option<Sesion>, ErrorSesion> {
+    ) -> Result<Sesion, ErrorSesion> {
+        self.con_pestana(visible, async |pestana| {
+            esperar_token(pestana, portal, credenciales, visible).await
+        })
+        .await
+    }
+
+    /// Inicia sesión en Zoom, si hace falta. `prueba` es una página que exige esa sesión.
+    pub async fn entrar_zoom(
+        &self,
+        zoom: &Zoom,
+        prueba: &Url,
+        credenciales: Option<&Credenciales>,
+        avisar_ventana: impl FnOnce(),
+    ) -> Result<(), ErrorSesion> {
+        let oculto = self
+            .con_pestana(false, async |pestana| {
+                asegurar_zoom(pestana, zoom, prueba, credenciales, false).await
+            })
+            .await;
+        match oculto {
+            Err(ErrorSesion::Tiempo) if credenciales.is_some() => {
+                avisar_ventana();
+                self.con_pestana(true, async |pestana| {
+                    asegurar_zoom(pestana, zoom, prueba, credenciales, true).await
+                })
+                .await
+            }
+            otro => otro,
+        }
+    }
+
+    async fn con_pestana<T>(
+        &self,
+        visible: bool,
+        tarea: impl AsyncFnOnce(&mut Pestana) -> Result<T, ErrorSesion>,
+    ) -> Result<T, ErrorSesion> {
         let navegador = Navegador::abrir(&self.perfil(), visible).await?;
         let resultado = match navegador.pestana().await {
-            Ok(mut pestana) => esperar_token(&mut pestana, portal, visible).await,
+            Ok(mut pestana) => tarea(&mut pestana).await,
             Err(error) => Err(error.into()),
         };
         navegador.cerrar().await;
@@ -217,26 +319,95 @@ fn ignorar_ausente(resultado: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// Abre el portal y espera su primera llamada a la API con token.
-/// `None` si se acabó el tiempo o, en modo oculto, si el portal pide la contraseña.
-async fn esperar_token(
-    pestana: &mut Pestana,
-    portal: &Portal,
-    visible: bool,
-) -> Result<Option<Sesion>, ErrorSesion> {
-    pestana.ordenar("Network.enable", json!({})).await?;
-    pestana
-        .ordenar("Page.navigate", json!({"url": portal.inicio.as_str()}))
-        .await?;
-    let inicio = Instant::now();
-    let limite = inicio
+fn limite(visible: bool) -> Instant {
+    Instant::now()
         + if visible {
             ESPERA_VISIBLE
         } else {
             ESPERA_OCULTO
-        };
+        }
+}
+
+/// Funciones para las páginas de login. Escriben como lo haría la persona, para que la página
+/// se entere, y comprueban el sitio en el mismo paso: la contraseña no puede ir a otro.
+const AYUDAS: &str = r#"
+const visible = (s) => [...document.querySelectorAll(s)].find((e) =>
+  e.getClientRects().length && e.getAttribute('aria-hidden') !== 'true' && !e.disabled);
+const escribir = (campo, valor) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(campo, valor);
+  for (const e of ['input', 'change']) campo.dispatchEvent(new Event(e, { bubbles: true }));
+};
+"#;
+
+/// Rellena y envía el formulario del portal, una sola vez por página.
+const LOGIN_PORTAL: &str = r#"
+if (!sitios.includes(location.origin)) return 'fuera';
+if (window.enviadoPorLaApp) return 'enviado';
+const contrasena = visible('input[type=password]');
+if (!contrasena) return 'sin formulario';
+if (!datos) return 'pide';
+const usuario = ['#username', '[name=username]', 'input[type=email]', 'input[type=text]']
+  .map(visible).find(Boolean);
+const boton = ['input[type=submit]', 'button[type=submit]', 'button#kc-login'].map(visible).find(Boolean);
+if (!boton) return 'sin formulario';
+if (usuario) escribir(usuario, datos.usuario);
+escribir(contrasena, datos.contrasena);
+window.enviadoPorLaApp = true;
+boton.click();
+return 'envia';
+"#;
+
+/// Un paso del login de Microsoft, según lo que muestre la página.
+const LOGIN_MICROSOFT: &str = r#"
+if (!sitios.includes(location.origin)) return 'fuera';
+if (visible('#passwordError')) return 'rechaza contrasena';
+if (visible('#usernameError')) return 'rechaza correo';
+const boton = visible('#idSIButton9');
+if (!boton) return 'espera';
+if (visible('#KmsiCheckboxField, #idBtn_Back') && !visible('input[name=passwd], input[name=loginfmt]')) {
+  boton.click();
+  return 'mantiene';
+}
+const pendiente = [['input[name=passwd]', 'contrasena'], ['input[name=loginfmt]', 'usuario']]
+  .map(([s, dato]) => [visible(s), dato]).find(([campo]) => campo);
+if (!pendiente) return 'espera';
+if (!datos) return 'pide';
+const [campo, dato] = pendiente;
+window.enviadosPorLaApp ??= {};
+if (window.enviadosPorLaApp[dato]) return 'espera';
+window.enviadosPorLaApp[dato] = true;
+escribir(campo, datos[dato]);
+boton.click();
+return 'envia ' + dato;
+"#;
+
+fn guion(cuerpo: &str, sitios: &[Url], datos: Option<&Credenciales>) -> String {
+    let sitios: Vec<String> = sitios
+        .iter()
+        .map(|s| s.origin().ascii_serialization())
+        .collect();
+    let datos = datos.map(|c| json!({"usuario": c.usuario, "contrasena": c.contrasena}));
+    format!(
+        "((sitios, datos) => {{{AYUDAS}{cuerpo}}})({}, {})",
+        json!(sitios),
+        json!(datos)
+    )
+}
+
+/// Abre el portal, entra si lo pide y espera su primera llamada a la API con token.
+async fn esperar_token(
+    pestana: &mut Pestana,
+    portal: &Portal,
+    credenciales: Option<&Credenciales>,
+    visible: bool,
+) -> Result<Sesion, ErrorSesion> {
+    pestana.ordenar("Network.enable", json!({})).await?;
+    pestana.ir(portal.inicio.as_str()).await?;
+    let limite = limite(visible);
+    let recarga = Instant::now() + RECARGA;
     let mut recargar = !visible;
-    let mut revision = inicio + REVISION;
+    let mut enviado = false;
+    let mut revision = Instant::now() + REVISION;
     while Instant::now() < limite {
         while let Ok(evento) = timeout_at(revision, pestana.evento()).await {
             let evento = evento?;
@@ -245,32 +416,116 @@ async fn esperar_token(
                 && portal.es_api(peticion["url"].as_str().unwrap_or_default())
                 && let Some(sesion) = Sesion::de_cabeceras(&peticion["headers"])
             {
-                return sesion.map(Some);
+                return sesion;
             }
         }
         sleep_until(revision).await;
         revision = Instant::now() + REVISION;
-        if visible {
-            continue;
-        }
-        // Al navegar, la página puede no responder un momento: se vuelve a mirar luego.
-        let pagina = match pestana
-            .evaluar("[location.href, !!document.querySelector('input[type=password]')]")
-            .await
-        {
-            Err(ErrorNavegador::Orden(_)) => continue,
-            otro => otro?,
-        };
-        let en_login = portal.es_login(pagina[0].as_str().unwrap_or_default());
-        if en_login && pagina[1] == true {
-            return Ok(None);
-        }
-        if recargar && !en_login && inicio.elapsed() > RECARGA {
-            recargar = false;
-            pestana.ordenar("Page.reload", json!({})).await?;
+        // Los datos se mandan una sola vez: repetir una contraseña mala bloquea la cuenta.
+        let datos = credenciales.filter(|_| !enviado);
+        let paso = pestana
+            .mirar(&guion(LOGIN_PORTAL, &portal.login, datos))
+            .await?;
+        match paso.as_str() {
+            Some("envia") => enviado = true,
+            // En la ventana visible, la persona puede corregirlo.
+            Some("pide") if !visible => {
+                return Err(if enviado {
+                    ErrorSesion::Rechazada("El portal")
+                } else {
+                    ErrorSesion::FaltanDatos
+                });
+            }
+            Some("fuera") if recargar && Instant::now() > recarga => {
+                recargar = false;
+                pestana.ordenar("Page.reload", json!({})).await?;
+            }
+            _ => {}
         }
     }
-    Ok(None)
+    Err(ErrorSesion::Tiempo)
+}
+
+/// Deja iniciada la sesión de Zoom en el perfil, pasando por la cuenta Microsoft de la UTP.
+async fn asegurar_zoom(
+    pestana: &mut Pestana,
+    zoom: &Zoom,
+    prueba: &Url,
+    credenciales: Option<&Credenciales>,
+    visible: bool,
+) -> Result<(), ErrorSesion> {
+    let limite = limite(visible);
+    if abre_en_zoom(pestana, zoom, prueba).await? {
+        return Ok(());
+    }
+    let correo = credenciales.map(Credenciales::con_correo);
+    pestana.ir(zoom.sso.as_str()).await?;
+    let mut enviado = false;
+    while Instant::now() < limite {
+        sleep(REVISION).await;
+        let direccion = pestana.mirar("location.href").await?;
+        let direccion = direccion.as_str().unwrap_or_default();
+        if zoom.es_zoom(direccion) {
+            if zoom.pide_login(direccion) {
+                pestana.mirar(CONTINUAR_ZOOM).await?;
+                continue;
+            }
+            // Volver a la página de prueba confirma que la sesión sirve de verdad.
+            return if abre_en_zoom(pestana, zoom, prueba).await? {
+                Ok(())
+            } else {
+                Err(ErrorSesion::ZoomInsiste)
+            };
+        }
+        let sitio = std::slice::from_ref(&zoom.microsoft);
+        let datos = correo.as_ref().filter(|_| !enviado);
+        let paso = pestana.mirar(&guion(LOGIN_MICROSOFT, sitio, datos)).await?;
+        match paso.as_str() {
+            Some("envia contrasena") => enviado = true,
+            Some("rechaza contrasena" | "rechaza correo") if !visible => {
+                return Err(ErrorSesion::Rechazada("Microsoft"));
+            }
+            Some("pide") if !visible && !enviado => return Err(ErrorSesion::FaltanDatos),
+            _ => {}
+        }
+    }
+    Err(ErrorSesion::Tiempo)
+}
+
+/// Pulsa el botón de la página de Zoom que lleva a Microsoft, una vez por página.
+const CONTINUAR_ZOOM: &str = r#"(() => {
+const boton = [...document.querySelectorAll('button, a, input[type=submit]')]
+  .find((b) => /^(continue|continuar)$/i.test((b.innerText || b.value || '').trim()));
+if (!boton || window.enviadoPorLaApp) return;
+window.enviadoPorLaApp = true;
+boton.click();
+})()"#;
+
+/// Abre una página de Zoom y dice si se quedó ahí, sin que la manden a iniciar sesión.
+async fn abre_en_zoom(pestana: &Pestana, zoom: &Zoom, prueba: &Url) -> Result<bool, ErrorSesion> {
+    pestana.ir(prueba.as_str()).await?;
+    let limite = Instant::now() + ESPERA_ZOOM;
+    let mut quieta = 0;
+    while Instant::now() < limite {
+        sleep(REVISION).await;
+        let direccion = pestana
+            .mirar("document.readyState === 'loading' ? '' : location.href")
+            .await?;
+        let direccion = direccion.as_str().unwrap_or_default();
+        if zoom.pide_login(direccion) || zoom.es_microsoft(direccion) {
+            return Ok(false);
+        }
+        // Zoom redirige con JavaScript un momento después de cargar.
+        quieta = if zoom.es_zoom(direccion) {
+            quieta + 1
+        } else {
+            0
+        };
+        if quieta == REVISIONES_QUIETA {
+            return Ok(true);
+        }
+    }
+    Err(ErrorSesion::Tiempo)
 }
 
 #[cfg(test)]
@@ -306,18 +561,35 @@ mod pruebas {
     }
 
     #[test]
+    fn agrega_el_correo_solo_si_falta() {
+        let correo = |u| Credenciales::nuevas(u, "x").map(|c| c.con_correo().usuario);
+        assert_eq!(correo(" u1 ").as_deref(), Some("u1@utp.edu.pe"));
+        assert_eq!(correo("u1@otra.pe").as_deref(), Some("u1@otra.pe"));
+        assert!(correo("  ").is_none() && Credenciales::nuevas("u1", "").is_none());
+    }
+
+    #[test]
+    fn reconoce_cuando_zoom_pide_login() {
+        let zoom = Zoom::utp();
+        assert!(!zoom.pide_login("https://zoom.us.ejemplo.com/signin"));
+        assert!(zoom.pide_login("https://us02web.zoom.us/signin?x=1"));
+        assert!(zoom.pide_login("https://utpvirtual.zoom.us/web/sso/login"));
+        assert!(!zoom.pide_login("https://utpvirtual.zoom.us/rec/share/abc"));
+        assert!(!zoom.es_microsoft("https://login.microsoftonline.com.ejemplo.com/"));
+    }
+
+    #[test]
     fn compara_el_origen_exacto() {
         let portal = Portal::utp();
-        assert!(portal.es_login("https://sso.utp.edu.pe/auth?x=1"));
         assert!(portal.es_api("https://api-pao.utpxpedition.com/learning"));
         for ajena in [
-            "http://sso.utp.edu.pe/",
-            "https://sso.utp.edu.pe.ejemplo.com/",
+            "http://api-pao.utpxpedition.com/",
+            "https://api-pao.utpxpedition.com.ejemplo.com/",
             "https://ejemplo.com/?u=https://api-pao.utpxpedition.com",
-            "https://sso.utp.edu.pe@ejemplo.com/",
+            "https://api-pao.utpxpedition.com@ejemplo.com/",
             "",
         ] {
-            assert!(!portal.es_login(ajena) && !portal.es_api(ajena), "{ajena}");
+            assert!(!portal.es_api(ajena), "{ajena}");
         }
     }
 }
