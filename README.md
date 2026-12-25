@@ -26,11 +26,11 @@ Baja el instalador para Windows 10 u 11 desde la [última versión](https://gith
 
 ## Funciones
 
-| Cursos | Descargas |
-|---|---|
+| Cursos                                                                                                                            | Descargas                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Lee todos tus cursos**, de todos los ciclos, en pocos segundos · junta los videos de YouTube de cada curso en un `youtube.html` | **Materiales**: PDF, presentaciones, documentos y videos en `periodo / curso / semana`, sin repetir lo que ya tienes · **grabaciones de Zoom**, varias a la vez |
-| **Tareas** | **Cuenta** |
-| **Tareas y evaluaciones** ordenadas por fecha de entrega, con un enlace a cada una | **Inicio de sesión** en el portal y en Zoom desde la app · opción de recordar la contraseña en el equipo |
+| **Tareas**                                                                                                                        | **Cuenta**                                                                                                                                                      |
+| **Tareas y evaluaciones** ordenadas por fecha de entrega, con un enlace a cada una                                                | **Inicio de sesión** en el portal y en Zoom desde la app · opción de recordar la contraseña en el equipo                                                        |
 
 <details>
 <summary>Descargas en curso</summary>
@@ -50,11 +50,11 @@ Las capturas usan datos inventados.
 </picture>
 </p>
 
-| Pieza | Qué hace |
-|---|---|
-| **Interfaz** | Muestra cursos, tareas, descargas y configuración. |
-| **Núcleo** | Lee el portal, ordena los nombres y baja los materiales. |
-| **Edge** | Inicia sesión con un perfil propio de la app y baja las grabaciones, que Zoom solo entrega en su página. |
+| Pieza        | Qué hace                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| **Interfaz** | Muestra cursos, tareas, descargas y configuración.                                                       |
+| **Núcleo**   | Lee el portal, ordena los nombres y baja los materiales.                                                 |
+| **Edge**     | Inicia sesión con un perfil propio de la app y baja las grabaciones, que Zoom solo entrega en su página. |
 
 ## Requisitos
 
@@ -110,12 +110,12 @@ herramientas/            # publicar.mjs: firma y publica el instalador que gener
 
 ## Tecnologías
 
-| Pieza | Para qué |
-|---|---|
-| Tauri 2 · Rust | Aplicación de escritorio y descargas |
-| React 19 · TypeScript · Vite 8 | Interfaz |
-| reqwest · tokio | Red y tareas en paralelo |
-| keyring | Administrador de credenciales de Windows |
+| Pieza                          | Para qué                                 |
+| ------------------------------ | ---------------------------------------- |
+| Tauri 2 · Rust                 | Aplicación de escritorio y descargas     |
+| React 19 · TypeScript · Vite 8 | Interfaz                                 |
+| reqwest · tokio                | Red y tareas en paralelo                 |
+| keyring                        | Administrador de credenciales de Windows |
 
 ## Limitaciones
 

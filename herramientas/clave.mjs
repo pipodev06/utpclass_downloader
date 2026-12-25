@@ -1,4 +1,4 @@
-// Contraseña de la llave de firma: se pide en la terminal y se comprueba antes de compilar.
+// Contraseña de la llave de firma: se pide en la terminal y se comprueba antes de firmar el instalador.
 import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,7 +44,7 @@ function pedirOculto(pregunta) {
   });
 }
 
-/** Firma un archivo de prueba: así un error al escribirla no se descubre después de compilar. */
+/** Firma un archivo de prueba: así un error al escribirla se corrige en el momento. */
 async function abreLaLlave(llave, clave) {
   const carpeta = await mkdtemp(join(tmpdir(), "firma-"));
   try {
