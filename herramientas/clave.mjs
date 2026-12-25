@@ -46,6 +46,20 @@ export function pedirOculto(pregunta) {
   });
 }
 
+/** Por qué no se puede usar Tauri para firmar, o `null` si funciona. Evita culpar a la contraseña. */
+export function fallaDeTauri() {
+  const { status, stdout, stderr } = spawnSync("pnpm tauri --version", {
+    cwd: raiz,
+    shell: true,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (status === 0) return null;
+  return `No se pudo ejecutar \`pnpm tauri\`, que hace la firma:
+${`${stdout}${stderr}`.trim()}
+Si dice «punto de montaje no confiable», cierra Krust y ábrelo desde el menú Inicio.`;
+}
+
 /** Firma el archivo y devuelve la firma, o `null` si no se pudo. */
 export async function firmar(archivo, version, llave, clave) {
   const { TAURI_SIGNING_PRIVATE_KEY: _, ...entorno } = process.env;

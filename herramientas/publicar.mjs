@@ -11,7 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { firmar, pedirClave } from "./clave.mjs";
+import { fallaDeTauri, firmar, pedirClave } from "./clave.mjs";
 import { esFirmaValida } from "./firma.mjs";
 
 const REPO = "pipodev06/utpclass_downloader";
@@ -42,6 +42,8 @@ function buscarFlujo(etiqueta) {
 }
 
 async function publicar(version, novedades, carpeta) {
+  const falla = fallaDeTauri();
+  if (falla) throw new Fallo(falla);
   const etiqueta = `v${version}`;
   const flujo = buscarFlujo(etiqueta);
   if (!gh("run", "download", flujo, "--repo", REPO, "--name", "instalador", "--dir", carpeta)) {

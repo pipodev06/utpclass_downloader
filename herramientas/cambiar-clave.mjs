@@ -9,7 +9,7 @@ import { constants, existsSync } from "node:fs";
 import { copyFile, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { firmar, pedirOculto } from "./clave.mjs";
+import { fallaDeTauri, firmar, pedirOculto } from "./clave.mjs";
 import { esFirmaValida } from "./firma.mjs";
 
 const LLAVE = join(homedir(), ".tauri", "utpclass_downloader.key");
@@ -52,6 +52,8 @@ function esLaLlave(claro, publica) {
 async function cambiar() {
   if (!process.stdin.isTTY) throw new Fallo("Ejecútalo en una terminal: pide la contraseña.");
   if (existsSync(RESPALDO)) throw new Fallo(`Ya existe ${RESPALDO}: guárdalo en otro lugar.`);
+  const falla = fallaDeTauri();
+  if (falla) throw new Fallo(falla);
   const configuracion = join(import.meta.dirname, "..", "src-tauri", "tauri.conf.json");
   const { pubkey } = JSON.parse(await readFile(configuracion, "utf8")).plugins.updater;
   const publica = Buffer.from(
