@@ -1,11 +1,13 @@
 // Contraseña de la llave de firma: se pide en la terminal y se comprueba antes de firmar el instalador.
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const raiz = join(import.meta.dirname, "..");
+
 /** Pide un texto y muestra un asterisco por letra. Ctrl+C sale. */
-function pedirOculto(pregunta) {
+export function pedirOculto(pregunta) {
   const { stdin, stdout } = process;
   stdout.write(pregunta);
   stdin.setRawMode(true);
@@ -44,23 +46,29 @@ function pedirOculto(pregunta) {
   });
 }
 
+/** Firma el archivo y devuelve la firma, o `null` si no se pudo. */
+export async function firmar(archivo, version, llave, clave) {
+  const { TAURI_SIGNING_PRIVATE_KEY: _, ...entorno } = process.env;
+  const { status } = spawnSync(`pnpm tauri signer sign --app-version ${version} "${archivo}"`, {
+    cwd: raiz,
+    shell: true,
+    stdio: "ignore",
+    env: {
+      ...entorno,
+      TAURI_SIGNING_PRIVATE_KEY_PATH: llave,
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: clave,
+    },
+  });
+  return status === 0 ? (await readFile(`${archivo}.sig`, "utf8")).trim() : null;
+}
+
 /** Firma un archivo de prueba: así un error al escribirla se corrige en el momento. */
 async function abreLaLlave(llave, clave) {
   const carpeta = await mkdtemp(join(tmpdir(), "firma-"));
   try {
     const archivo = join(carpeta, "prueba.txt");
     await writeFile(archivo, "prueba");
-    const { TAURI_SIGNING_PRIVATE_KEY: _, ...entorno } = process.env;
-    const firma = spawnSync(`pnpm tauri signer sign "${archivo}"`, {
-      shell: true,
-      stdio: "ignore",
-      env: {
-        ...entorno,
-        TAURI_SIGNING_PRIVATE_KEY_PATH: llave,
-        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: clave,
-      },
-    });
-    return firma.status === 0;
+    return (await firmar(archivo, "0.0.0", llave, clave)) !== null;
   } finally {
     await rm(carpeta, { recursive: true, force: true });
   }

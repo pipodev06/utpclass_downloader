@@ -11,6 +11,7 @@ App de escritorio (Tauri 2, Rust + React con TypeScript) que baja materiales y g
 - `cargo run --example descargar -- <carpeta de datos> <carpeta de prueba> [grabaciones]`: baja de verdad tres materiales y una grabación; usar una carpeta temporal.
 - `cargo run --example listar -- <carpeta de datos>`: prueba real de la API con la sesión que dejó guardada la app; solo muestra cantidades.
 - `node herramientas/publicar.mjs X.Y.Z [novedades]`: descarga el instalador que generó GitHub con la etiqueta `vX.Y.Z`, comprueba su origen, lo firma con la llave de este equipo y, tras confirmar, publica la versión. La contraseña la escribe el usuario en su terminal.
+- `node herramientas/cambiar-clave.mjs`: pone o cambia la contraseña de la llave de firma sin cambiar la llave. Lo ejecuta el usuario en su terminal.
 
 ## Decisiones
 

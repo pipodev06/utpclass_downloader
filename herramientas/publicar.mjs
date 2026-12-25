@@ -11,7 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { pedirClave } from "./clave.mjs";
+import { firmar, pedirClave } from "./clave.mjs";
 import { esFirmaValida } from "./firma.mjs";
 
 const REPO = "pipodev06/utpclass_downloader";
@@ -41,23 +41,6 @@ function buscarFlujo(etiqueta) {
   return String(flujo.databaseId);
 }
 
-/** Firma el archivo y devuelve la firma. */
-async function firmar(archivo, version, clave) {
-  const { TAURI_SIGNING_PRIVATE_KEY: _, ...entorno } = process.env;
-  const { status } = spawnSync(`pnpm tauri signer sign --app-version ${version} "${archivo}"`, {
-    cwd: raiz,
-    shell: true,
-    stdio: ["ignore", "ignore", "inherit"],
-    env: {
-      ...entorno,
-      TAURI_SIGNING_PRIVATE_KEY_PATH: LLAVE,
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: clave,
-    },
-  });
-  if (status !== 0) throw new Fallo("No se pudo firmar el instalador.");
-  return (await readFile(`${archivo}.sig`, "utf8")).trim();
-}
-
 async function publicar(version, novedades, carpeta) {
   const etiqueta = `v${version}`;
   const flujo = buscarFlujo(etiqueta);
@@ -77,7 +60,8 @@ async function publicar(version, novedades, carpeta) {
 
   const clave = await pedirClave(LLAVE);
   if (clave === null) throw new Fallo(`No se pudo firmar con ${LLAVE}: revisa la contraseña.`);
-  const signature = await firmar(instalador, version, clave);
+  const signature = await firmar(instalador, version, LLAVE, clave);
+  if (signature === null) throw new Fallo("No se pudo firmar el instalador.");
   const configuracion = join(raiz, "src-tauri", "tauri.conf.json");
   const { pubkey } = JSON.parse(await readFile(configuracion, "utf8")).plugins.updater;
   if (!esFirmaValida(await readFile(instalador), signature, pubkey, version)) {
