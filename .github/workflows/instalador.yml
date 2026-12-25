@@ -1,0 +1,80 @@
+# Genera el instalador al subir una etiqueta vX.Y.Z, lo deja como artefacto del flujo y certifica que
+# salió de aquí. No lo firma ni crea la versión: eso lo hace `node herramientas/publicar.mjs X.Y.Z`
+# desde el equipo que tiene la llave. A mano (workflow_dispatch) sirve de ensayo: `publicar.mjs` solo
+# acepta etiquetas.
+name: Instalador
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Sin caché: lo que se publica no debe traer nada de otro flujo.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.30.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: La etiqueta y los manifiestos dicen la misma versión
+        id: version
+        shell: bash
+        run: |
+          tauri=$(jq -r .version src-tauri/tauri.conf.json)
+          paquete=$(jq -r .version package.json)
+          cargo=$(cargo metadata --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -r '.packages[0].version')
+          etiqueta=$tauri
+          if [ "$GITHUB_REF_TYPE" = tag ]; then etiqueta=${GITHUB_REF_NAME#v}; fi
+          if [ "$tauri" != "$paquete" ] || [ "$tauri" != "$cargo" ] || [ "$tauri" != "$etiqueta" ]; then
+            echo "::error::Etiqueta $etiqueta, tauri.conf.json $tauri, package.json $paquete y Cargo.toml $cargo"
+            exit 1
+          fi
+          echo "numero=$tauri" >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo test --locked
+        working-directory: src-tauri
+      # `createUpdaterArtifacts` firma al compilar y aquí no está la llave.
+      - name: Compilar el instalador
+        shell: bash
+        run: |
+          pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
+          mkdir instalador
+          mv src-tauri/target/release/bundle/nsis/*-setup.exe "instalador/UTPClass-Downloader-Setup-$VERSION.exe"
+        env:
+          VERSION: ${{ steps.version.outputs.numero }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instalador
+          path: instalador/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # Aparte, para que lo que se ejecuta al compilar no tenga permiso de certificar.
+  origen:
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: instalador
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "*.exe"

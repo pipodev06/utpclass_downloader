@@ -105,7 +105,7 @@ src-tauri/src/
 ├── portal.rs            # lectura de UTP Class
 ├── navegador.rs         # control de Edge
 └── actualizacion.rs     # búsqueda de versiones nuevas
-herramientas/            # publicar.mjs: compila y firma el instalador
+herramientas/            # publicar.mjs: firma y publica el instalador que genera GitHub
 ```
 
 ## Tecnologías
